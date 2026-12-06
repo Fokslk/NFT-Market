@@ -6,7 +6,7 @@ from typing import Dict, Tuple
 
 import customtkinter as ctk
 
-APP_NAME = "Cheapest NFT Market"
+APP_NAME = "NFT Market"
 APP_VERSION = "3.1"
 
 # ── design tokens ──────────────────────────────────────────────────────────

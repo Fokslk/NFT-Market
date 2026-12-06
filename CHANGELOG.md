@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Изменено
+
+- Проект переименован в **NFT Market**, репозиторий — [`Fokslk/NFT-Market`](https://github.com/Fokslk/NFT-Market).
+
 ## [3.1] - 2026-12-06
 
 Первый публичный релиз.

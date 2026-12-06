@@ -2,7 +2,7 @@
 
 ## Публикация версий
 
-- Репозиторий: <https://github.com/Fokslk/Cheapest-NFT-Market>.
+- Репозиторий: <https://github.com/Fokslk/NFT-Market>.
 - После каждого завершённого набора изменений обновляй `CHANGELOG.md` и отправляй коммит в `main`.
 - Перед коммитом запускай `python -m unittest discover -s tests -v`, `py_compile` и `pyflakes` по изменённым файлам.
 - Сообщения коммитов — Conventional Commits: `feat:`, `fix:`, `docs:`, `chore(release): vX.Y`.

@@ -1,4 +1,4 @@
-# Cheapest NFT Market — дизайн-система
+# NFT Market — дизайн-система
 
 **Версия:** 3.1  
 **Направление:** precision market terminal  

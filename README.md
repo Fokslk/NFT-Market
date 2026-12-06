@@ -1,12 +1,12 @@
-# Cheapest NFT Market — PC
+# NFT Market — PC
 
 **Версия 3.1.** Отдельное Windows-приложение для сканирования маркета коллекционных подарков Telegram и покупки самых дешёвых лотов за **Stars**. Работает с обычным Telegram, а также с сессиями Telegram Desktop, AyuGram и Augram.
 
 > У десктоп-клиентов нет системы `.plugin`, как на Android. Это самостоятельная программа с тем же сканером маркета.
 
-![Интерфейс Cheapest NFT Market](docs/screenshot.png)
+![Интерфейс NFT Market](docs/screenshot.png)
 
-Дизайн-система описана в [`DESIGN.md`](DESIGN.md), продуктовые сценарии и ограничения — в [`PRODUCT.md`](PRODUCT.md). История изменений — в [`CHANGELOG.md`](CHANGELOG.md), релизы — в [GitHub](https://github.com/Fokslk/Cheapest-NFT-Market/releases).
+Дизайн-система описана в [`DESIGN.md`](DESIGN.md), продуктовые сценарии и ограничения — в [`PRODUCT.md`](PRODUCT.md). История изменений — в [`CHANGELOG.md`](CHANGELOG.md), релизы — в [GitHub](https://github.com/Fokslk/NFT-Market/releases).
 
 ## Возможности
 
