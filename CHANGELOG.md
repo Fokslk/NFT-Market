@@ -5,6 +5,7 @@
 ### Изменено
 
 - Проект переименован в **NFT Market**, репозиторий — [`Fokslk/NFT-Market`](https://github.com/Fokslk/NFT-Market).
+- Удалены упоминания Android-плагина из README и `PRODUCT.md`.
 
 ## [3.1] - 2026-12-06
 
