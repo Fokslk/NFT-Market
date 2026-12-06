@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Local application profile (settings, sessions, cached media)
+settings.json
+sessions/
+thumbs/
+*.session
+*.session-journal
+*.session-wal
+*.session-shm
+
+# Development and design artifacts
+.ui-preview/
+.impeccable/
+.pytest_cache/
+.mypy_cache/
+*.log
