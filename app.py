@@ -1340,7 +1340,9 @@ class CheapestNftMarketApp(ctk.CTk):
             collection_note = "STARS · TELEGRAM"
 
         try:
-            if shown == 1:
+            if market_metrics().density >= 3:
+                meta = "STARS"
+            elif shown == 1:
                 meta = "ЛОТ 001 · STARS"
             elif shown > 1:
                 meta = f"ЛОТЫ 001–{shown:03d} · STARS"
