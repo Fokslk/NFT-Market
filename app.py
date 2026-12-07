@@ -59,7 +59,10 @@ from ui_widgets import (
     get_window_rect,
     install_window_chrome,
     is_window_maximized,
+    market_density_for_width,
+    market_metrics,
     refresh_window_chrome,
+    set_market_density,
     set_window_rect,
     set_window_fullscreen_rect,
     toggle_window_maximized,
@@ -110,6 +113,16 @@ class AsyncRunner:
         except RuntimeError:
             return
         self._thread.join(timeout=3)
+
+
+def _plural_lots(count: int) -> str:
+    mod10 = count % 10
+    mod100 = count % 100
+    if mod10 == 1 and mod100 != 11:
+        return "ЛОТ"
+    if 2 <= mod10 <= 4 and not 12 <= mod100 <= 14:
+        return "ЛОТА"
+    return "ЛОТОВ"
 
 
 class CheapestNftMarketApp(ctk.CTk):
@@ -169,6 +182,10 @@ class CheapestNftMarketApp(ctk.CTk):
         self._theme_poll_after: Optional[str] = None
         self._accounts_scroll_after: Optional[str] = None
         self._market_scroll_after: Optional[str] = None
+        self._market_density_after: Optional[str] = None
+        self._market_density = 0
+        self._market_density_attempts = 0
+        self._market_rebuilding = False
 
         self._cards: Dict[str, GiftCard] = {}
         self._thumb_images: Dict[str, Any] = {}
@@ -196,6 +213,7 @@ class CheapestNftMarketApp(ctk.CTk):
         self._show_view(self._current_view)
         self._refresh_account_selector()
         self._refresh_accounts_view()
+        self.after(80, self._sync_market_density)
 
         self.bind("<F5>", lambda _e: self._start_scan())
         self.bind("<Control-r>", lambda _e: self._start_scan())
@@ -252,6 +270,8 @@ class CheapestNftMarketApp(ctk.CTk):
             self.titlebar.sync_state()
             self.attributes("-alpha", 1.0)
             self._window_setup_done = True
+            self._market_density_attempts = 0
+            self.after(60, self._sync_market_density)
         except Exception:
             try:
                 self.attributes("-alpha", 1.0)
@@ -496,13 +516,13 @@ class CheapestNftMarketApp(ctk.CTk):
         self.body.grid_rowconfigure(0, weight=1)
 
         self.sidebar = ctk.CTkFrame(
-            self.body, width=216, corner_radius=0, fg_color=T.SIDEBAR
+            self.body, width=208, corner_radius=0, fg_color=T.SIDEBAR
         )
         self.sidebar.grid(row=0, column=0, sticky="nsw")
         self.sidebar.grid_propagate(False)
         self.sidebar.pack_propagate(False)
         ctk.CTkFrame(
-            self.sidebar, width=1, fg_color=T.BORDER_SOFT, corner_radius=0
+            self.sidebar, width=1, fg_color=T.RULE, corner_radius=0
         ).place(relx=1.0, rely=0, relheight=1.0, anchor="ne")
 
         self.content = ctk.CTkFrame(self.body, corner_radius=0, fg_color=T.BG)
@@ -538,11 +558,11 @@ class CheapestNftMarketApp(ctk.CTk):
         ctk.CTkLabel(
             top,
             text="РАЗДЕЛЫ",
-            font=T.font(8, "bold"),
-            text_color=T.MUTED_DARK,
+            font=T.mono_font(8),
+            text_color=T.DIM,
             anchor="w",
             height=13,
-        ).pack(fill="x", padx=8, pady=(0, 8))
+        ).pack(fill="x", padx=10, pady=(0, 8))
 
         self.nav_buttons: Dict[str, NavButton] = {}
         for key, label, icon_name, shortcut in (
@@ -561,10 +581,10 @@ class CheapestNftMarketApp(ctk.CTk):
             self.nav_buttons[key] = button
 
         footer = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        footer.pack(side="bottom", fill="x", padx=14, pady=16)
+        footer.pack(side="bottom", fill="x", padx=16, pady=16)
 
         ctk.CTkFrame(
-            footer, height=1, fg_color=T.BORDER_SOFT, corner_radius=0
+            footer, height=1, fg_color=T.RULE, corner_radius=0
         ).pack(fill="x", pady=(0, 12))
 
         status_row = ctk.CTkFrame(footer, fg_color="transparent")
@@ -573,7 +593,7 @@ class CheapestNftMarketApp(ctk.CTk):
             status_row,
             text="●",
             font=T.font(9),
-            text_color=T.MUTED_DARK,
+            text_color=T.DIM,
             width=14,
             height=16,
         )
@@ -581,35 +601,35 @@ class CheapestNftMarketApp(ctk.CTk):
         ctk.CTkLabel(
             status_row,
             text="TELEGRAM",
-            font=T.font(8, "bold"),
-            text_color=T.MUTED_DARK,
+            font=T.mono_font(8),
+            text_color=T.DIM,
             anchor="w",
             height=13,
         ).pack(side="left", padx=(2, 0))
         self.side_status = ctk.CTkLabel(
             footer,
             text=self._connection_text,
-            font=T.font(9),
-            text_color=T.MUTED,
+            font=T.font(10),
+            text_color=T.NAV_TEXT,
             anchor="w",
-            wraplength=176,
+            wraplength=170,
             justify="left",
             height=17,
         )
-        self.side_status.pack(fill="x", padx=(18, 0), pady=(3, 0))
+        self.side_status.pack(fill="x", padx=(18, 0), pady=(4, 0))
 
         ctk.CTkLabel(
             footer,
             text=f"Версия {T.APP_VERSION} · Stars",
-            font=T.font(8),
-            text_color=T.MUTED_DARK,
+            font=T.mono_font(8),
+            text_color=T.DIM,
             anchor="w",
             height=13,
         ).pack(fill="x", pady=(12, 0))
 
     def _build_header(self) -> None:
         header = ctk.CTkFrame(self.content, fg_color="transparent")
-        header.grid(row=0, column=0, sticky="ew", padx=24, pady=(14, 6))
+        header.grid(row=0, column=0, sticky="ew", padx=24, pady=(18, 4))
         header.grid_columnconfigure(0, weight=1)
 
         titles = ctk.CTkFrame(header, fg_color="transparent")
@@ -617,32 +637,32 @@ class CheapestNftMarketApp(ctk.CTk):
         self.page_title = ctk.CTkLabel(
             titles,
             text="Маркет подарков",
-            font=T.font(20, "bold"),
-            text_color=T.TEXT,
+            font=T.display_font(30, "normal"),
+            text_color=T.INK,
             anchor="w",
-            height=30,
+            height=42,
         )
         self.page_title.pack(fill="x")
         self.page_subtitle = ctk.CTkLabel(
             titles,
             text="Самые дешёвые коллекционные подарки за Stars",
-            font=T.font(10),
+            font=T.font(11),
             text_color=T.MUTED,
             anchor="w",
-            height=17,
+            height=18,
         )
-        self.page_subtitle.pack(fill="x", pady=(1, 0))
+        self.page_subtitle.pack(fill="x", pady=(2, 0))
 
         right = ctk.CTkFrame(header, fg_color="transparent")
-        right.grid(row=0, column=1, sticky="e")
+        right.grid(row=0, column=1, sticky="e", pady=(9, 0))
 
         account_box = ctk.CTkFrame(right, fg_color="transparent")
         account_box.pack(side="left")
         ctk.CTkLabel(
             account_box,
             text="АККАУНТ",
-            font=T.font(8, "bold"),
-            text_color=T.MUTED_DARK,
+            font=T.mono_font(8),
+            text_color=T.DIM,
             anchor="w",
             height=13,
         ).pack(fill="x", padx=2)
@@ -658,29 +678,30 @@ class CheapestNftMarketApp(ctk.CTk):
             right,
             "sun" if T.is_dark() else "moon",
             self._toggle_theme_quick,
-            size=34,
-            icon_size=15,
+            size=38,
+            icon_size=16,
             tooltip="Сменить тему",
+            bordered=True,
         )
-        self.btn_theme.pack(side="left", padx=(8, 0), pady=(14, 0))
+        self.btn_theme.pack(side="left", padx=(8, 0), pady=(17, 0))
 
     def _build_statusbar(self) -> None:
         bar = ctk.CTkFrame(
-            self, height=28, corner_radius=0, fg_color=T.SURFACE_ALT
+            self, height=28, corner_radius=0, fg_color=T.SHELL
         )
         bar.grid(row=2, column=0, sticky="ew")
         bar.grid_propagate(False)
         bar.pack_propagate(False)
         ctk.CTkFrame(
-            bar, height=1, fg_color=T.BORDER_SOFT, corner_radius=0
+            bar, height=1, fg_color=T.RULE, corner_radius=0
         ).place(relx=0, rely=0, relwidth=1.0, anchor="nw")
 
         inner = ctk.CTkFrame(bar, fg_color="transparent")
-        inner.pack(fill="both", expand=True, padx=12)
+        inner.pack(fill="both", expand=True, padx=14)
         self.status_label = ctk.CTkLabel(
             inner,
             text="Готово к работе",
-            font=T.font(9),
+            font=T.font(10),
             text_color=T.MUTED,
             anchor="w",
             height=16,
@@ -692,8 +713,8 @@ class CheapestNftMarketApp(ctk.CTk):
             width=130,
             height=4,
             corner_radius=2,
-            fg_color=T.BORDER_SOFT,
-            progress_color=T.ACCENT,
+            fg_color=T.RULE,
+            progress_color=T.BRASS,
         )
         self.progress.set(0)
         self.progress.pack(side="right", padx=(8, 0))
@@ -701,9 +722,9 @@ class CheapestNftMarketApp(ctk.CTk):
 
         self.status_hint = ctk.CTkLabel(
             inner,
-            text="F5 — сканировать   ·   Ctrl+K — поиск",
+            text="F5 — сканировать   ·   Ctrl K — поиск",
             font=T.font(9),
-            text_color=T.MUTED_DARK,
+            text_color=T.DIM,
             height=16,
         )
         self.status_hint.pack(side="right")
@@ -741,11 +762,12 @@ class CheapestNftMarketApp(ctk.CTk):
     # ── market view ───────────────────────────────────────────────────────
     def _build_market_view(self) -> ctk.CTkFrame:
         view = ctk.CTkFrame(self.views, fg_color="transparent")
+        self._market_view = view
         view.grid_columnconfigure(0, weight=1)
-        view.grid_rowconfigure(3, weight=1)
+        view.grid_rowconfigure(1, weight=1)
 
         toolbar = ctk.CTkFrame(view, fg_color="transparent")
-        toolbar.grid(row=0, column=0, sticky="ew", pady=(0, 10))
+        toolbar.grid(row=0, column=0, sticky="ew", pady=(0, 2))
         toolbar.grid_columnconfigure(0, weight=1)
 
         self.search_entry = SearchField(
@@ -759,8 +781,10 @@ class CheapestNftMarketApp(ctk.CTk):
             toolbar,
             "refresh",
             self._start_scan,
-            size=34,
+            size=38,
+            icon_size=16,
             tooltip="Обновить список (F5)",
+            bordered=True,
         )
         self.btn_refresh.grid(row=0, column=1, padx=(0, 8))
 
@@ -771,12 +795,12 @@ class CheapestNftMarketApp(ctk.CTk):
             variant="primary",
             icon_name="play",
             icon_size=13,
-            width=136,
-            height=34,
+            width=152,
+            height=38,
             font_size=10,
             bold=True,
         )
-        self.btn_scan.grid(row=0, column=2, padx=(0, 6))
+        self.btn_scan.grid(row=0, column=2, padx=(0, 7))
 
         self.btn_stop = AppButton(
             toolbar,
@@ -785,36 +809,94 @@ class CheapestNftMarketApp(ctk.CTk):
             variant="secondary",
             icon_name="stop",
             icon_size=10,
-            width=84,
-            height=34,
+            width=86,
+            height=38,
             font_size=9,
             state="disabled",
         )
         self.btn_stop.grid(row=0, column=3)
 
-        self.stats = StatsStrip(
+        self._build_market_sheet(view)
+        self._show_market_empty()
+        view.bind("<Configure>", self._on_market_view_configure, add="+")
+        return view
+
+    def _build_market_sheet(self, view) -> None:
+        m = market_metrics()
+        sheet = ctk.CTkFrame(
             view,
+            fg_color=T.PAGE,
+            corner_radius=8,
+            border_width=1,
+            border_color=T.PAGE_LINE,
+        )
+        sheet.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
+        sheet.grid_columnconfigure(0, weight=1)
+        sheet.grid_rowconfigure(3, weight=1)
+        self.market_sheet = sheet
+
+        self.stats = StatsStrip(
+            sheet,
             [
-                ("price", "Минимальная цена"),
-                ("found", "Лотов найдено"),
-                ("collections", "Коллекций"),
+                ("price", "Минимальная ставка"),
+                ("found", "Сейчас на торгах"),
+                ("collections", "Коллекций проверено"),
             ],
         )
-        self.stats.grid(row=1, column=0, sticky="ew", pady=(0, 4))
+        self.stats.grid(row=0, column=0, sticky="ew")
         self.stat_price = SimpleNamespace(value_label=self.stats.value_label("price"))
         self.stat_found = SimpleNamespace(value_label=self.stats.value_label("found"))
         self.stat_collections = SimpleNamespace(
             value_label=self.stats.value_label("collections")
         )
 
-        self.list_header = GiftListHeader(view)
-        self.list_header.grid(row=2, column=0, sticky="ew", pady=(4, 0))
+        head = ctk.CTkFrame(
+            sheet,
+            fg_color=T.PAGE,
+            corner_radius=0,
+            height=m.pagehead_height,
+        )
+        head.grid(row=1, column=0, sticky="ew")
+        head.grid_propagate(False)
+        titles = ctk.CTkFrame(head, fg_color="transparent")
+        titles.pack(side="left", fill="y", padx=(m.pad, 12))
+        ctk.CTkLabel(
+            titles,
+            text="Коллекционные подарки Telegram",
+            font=T.display_font(17, "normal"),
+            text_color=T.INK,
+            anchor="w",
+            height=24,
+        ).pack(anchor="w", pady=(11, 0))
+        ctk.CTkLabel(
+            titles,
+            text="ОТСОРТИРОВАНО ПО ЦЕНЕ",
+            font=T.mono_font(8),
+            text_color=T.MUTED,
+            anchor="w",
+            height=13,
+        ).pack(anchor="w", pady=(1, 0))
+        self.market_meta = ctk.CTkLabel(
+            head,
+            text="0 ЛОТОВ · STARS",
+            font=T.mono_font(8),
+            text_color=T.MUTED,
+            anchor="e",
+            height=14,
+        )
+        self.market_meta.pack(side="right", padx=m.pad, pady=(0, 10))
+        ctk.CTkFrame(head, height=1, fg_color=T.RULE, corner_radius=0).place(
+            relx=0, rely=1.0, relwidth=1.0, anchor="sw"
+        )
+
+        self.list_header = GiftListHeader(sheet)
+        self.list_header.grid(row=2, column=0, sticky="ew")
 
         self.market_list = ctk.CTkScrollableFrame(
-            view,
-            fg_color=T.BG,
+            sheet,
+            fg_color=T.PAGE,
             corner_radius=0,
-            scrollbar_button_color=T.BORDER,
+            scrollbar_button_color=T.RULE,
             scrollbar_button_hover_color=T.MUTED_DARK,
         )
         self.market_list.grid(row=3, column=0, sticky="nsew")
@@ -830,9 +912,118 @@ class CheapestNftMarketApp(ctk.CTk):
         self.cards_host = ctk.CTkFrame(self.market_list, fg_color="transparent")
         self.cards_host.pack(fill="both", expand=True)
         self.cards_host.grid_columnconfigure(0, weight=1)
+        self.cards_host.bind(
+            "<Configure>",
+            lambda _e: self._schedule_market_scrollbar(),
+            add="+",
+        )
 
-        self._show_market_empty()
-        return view
+        foot = ctk.CTkFrame(
+            sheet,
+            fg_color=T.PAGE_2,
+            corner_radius=0,
+            height=m.foot_height,
+        )
+        foot.grid(row=4, column=0, sticky="ew")
+        foot.grid_propagate(False)
+        ctk.CTkFrame(foot, height=1, fg_color=T.RULE, corner_radius=0).place(
+            relx=0, rely=0, relwidth=1.0, anchor="nw"
+        )
+        self.market_foot_left = ctk.CTkLabel(
+            foot,
+            text="В КАТАЛОГЕ 0 ЛОТОВ",
+            font=T.mono_font(8),
+            text_color=T.DIM,
+            anchor="w",
+            height=14,
+        )
+        self.market_foot_left.pack(side="left", padx=m.pad)
+        self.market_foot_right = ctk.CTkLabel(
+            foot,
+            text="STARS · TELEGRAM",
+            font=T.mono_font(8),
+            text_color=T.DIM,
+            anchor="e",
+            height=14,
+        )
+        self.market_foot_right.pack(side="right", padx=m.pad)
+
+    def _ui_scale(self) -> float:
+        try:
+            return float(ctk.ScalingTracker.get_window_scaling(self)) or 1.0
+        except Exception:
+            return 1.0
+
+    def _sync_market_density(self) -> None:
+        if self._closing or self._market_rebuilding:
+            return
+        try:
+            width = self.market_view.winfo_width()
+        except Exception:
+            width = 1
+        if width > 1:
+            density = market_density_for_width(int(width / self._ui_scale()))
+            if density != self._market_density:
+                self._apply_market_density(density)
+            return
+        self._market_density_attempts += 1
+        if self._market_density_attempts < 40:
+            self.after(80, self._sync_market_density)
+
+    def _on_market_view_configure(self, event=None) -> None:
+        view = getattr(self, "_market_view", None)
+        if event is not None and view is not None:
+            # CTkFrame.bind() attaches the handler to its internal canvas, so
+            # Configure events arrive from the canvas rather than the frame.
+            allowed = {view, getattr(view, "_canvas", None)}
+            if getattr(event, "widget", None) not in allowed:
+                return
+        if self._closing or self._market_rebuilding:
+            return
+        width = int(getattr(event, "width", 0) or 0)
+        if width <= 1:
+            return
+        density = market_density_for_width(int(width / self._ui_scale()))
+        if density == self._market_density:
+            return
+        if self._market_density_after is not None:
+            try:
+                self.after_cancel(self._market_density_after)
+            except Exception:
+                pass
+        self._market_density_after = self.after(
+            140, lambda d=density: self._apply_market_density(d)
+        )
+
+    def _apply_market_density(self, density: int) -> None:
+        self._market_density_after = None
+        if self._closing or density == self._market_density:
+            return
+        scroll_fraction = 0.0
+        try:
+            scroll_fraction = self.market_list._parent_canvas.yview()[0]
+        except Exception:
+            scroll_fraction = 0.0
+        self._market_rebuilding = True
+        try:
+            set_market_density(density)
+            self._market_density = density
+            self._cards.clear()
+            self._market_empty = None
+            try:
+                self.market_sheet.destroy()
+            except Exception:
+                pass
+            self._build_market_sheet(self._market_view)
+            self._render_market()
+        finally:
+            self._market_rebuilding = False
+        if scroll_fraction > 0.02:
+            self.after_idle(
+                lambda f=scroll_fraction: self._scroll_market_to(
+                    getattr(self.market_list, "_parent_canvas", None), f
+                )
+            )
 
     def _on_search_key(self, _event=None) -> None:
         if self._search_after_id is not None:
@@ -877,6 +1068,13 @@ class CheapestNftMarketApp(ctk.CTk):
         except Exception:
             pass
 
+    def _scroll_market_to(self, canvas, fraction: float) -> None:
+        try:
+            if canvas is not None and canvas.winfo_exists():
+                canvas.yview_moveto(max(0.0, min(1.0, float(fraction))))
+        except Exception:
+            pass
+
     def _schedule_market_scrollbar(self) -> None:
         if self._market_scroll_after is not None:
             try:
@@ -888,8 +1086,12 @@ class CheapestNftMarketApp(ctk.CTk):
     def _sync_market_scrollbar(self) -> None:
         self._market_scroll_after = None
         try:
-            viewport = self.market_list._parent_canvas.winfo_height()
-            needed = self.cards_host.winfo_reqheight() > viewport + 2
+            canvas = self.market_list._parent_canvas
+            viewport = canvas.winfo_height()
+            bbox = canvas.bbox("all")
+            content = (bbox[3] - bbox[1]) if bbox else 0
+            content = max(content, self.cards_host.winfo_reqheight())
+            needed = content > viewport + 2
             self._set_scrollbar_visible(self.market_list, needed)
         except Exception:
             pass
@@ -1017,6 +1219,8 @@ class CheapestNftMarketApp(ctk.CTk):
                     on_copy=self._copy_slug,
                 )
                 self._cards[entry.row_key] = card
+            else:
+                card.update_entry(entry)
             image = self._thumb_images.get(entry.row_key)
             if image is not None:
                 card.set_image(image)
@@ -1031,6 +1235,7 @@ class CheapestNftMarketApp(ctk.CTk):
                     padx=0,
                     pady=0,
                 )
+                card.set_position(index + 1, index == 0)
 
         for entry in filtered:
             card = self._cards.get(entry.row_key)
@@ -1041,31 +1246,64 @@ class CheapestNftMarketApp(ctk.CTk):
 
         if canvas is not None:
             if previous_count == 0 or scroll_fraction <= 0.02:
-                self.after_idle(lambda c=canvas: c.yview_moveto(0.0))
+                self.after_idle(lambda c=canvas: self._scroll_market_to(c, 0.0))
             else:
                 self.after_idle(
-                    lambda c=canvas, f=scroll_fraction: c.yview_moveto(min(1.0, f))
+                    lambda c=canvas, f=scroll_fraction: self._scroll_market_to(
+                        c, min(1.0, f)
+                    )
                 )
 
     def _update_stats(self, filtered: List[MarketEntry]) -> None:
         if filtered:
             cheapest = min(entry.price_stars for entry in filtered)
-            self.stats.set_value("price", f"{format_stars(cheapest)} ★", T.PRICE)
+            self.stats.set_value(
+                "price", format_stars(cheapest), T.BRASS, unit="★"
+            )
         else:
-            self.stats.set_value("price", "—", T.MUTED)
+            self.stats.set_value("price", "—", T.MUTED, unit="")
 
-        if len(filtered) != len(self.entries):
-            self.stats.set_value("found", f"{len(filtered)} из {len(self.entries)}")
+        shown = len(filtered)
+        if shown != len(self.entries):
+            self.stats.set_value(
+                "found",
+                str(shown),
+                T.INK,
+                unit=f"ИЗ {len(self.entries)}",
+            )
         else:
-            self.stats.set_value("found", str(len(self.entries)))
+            self.stats.set_value(
+                "found",
+                str(shown),
+                T.INK,
+                unit=_plural_lots(shown),
+            )
 
         done, total, _found = self._scan_progress
         if total > 0:
-            self.stats.set_value("collections", f"{done}/{total}")
+            self.stats.set_value("collections", str(done), unit=f"/ {total}")
+            collection_note = f"STARS · {done}/{total} КОЛЛЕКЦИЙ"
         elif self._scan_thread and self._scan_thread.is_alive():
-            self.stats.set_value("collections", "…")
+            self.stats.set_value("collections", "…", unit="")
+            collection_note = "STARS · СКАНИРУЕМ"
         else:
-            self.stats.set_value("collections", "—")
+            self.stats.set_value("collections", "—", unit="")
+            collection_note = "STARS · TELEGRAM"
+
+        try:
+            if shown == 1:
+                meta = "ЛОТ 001 · STARS"
+            elif shown > 1:
+                meta = f"ЛОТЫ 001–{shown:03d} · STARS"
+            else:
+                meta = "0 ЛОТОВ · STARS"
+            self.market_meta.configure(text=meta)
+            self.market_foot_left.configure(
+                text=f"В КАТАЛОГЕ {shown} {_plural_lots(shown)}"
+            )
+            self.market_foot_right.configure(text=collection_note)
+        except Exception:
+            pass
 
     def _ensure_thumbnail(self, card: GiftCard, entry: MarketEntry) -> None:
         key = entry.row_key
@@ -1129,11 +1367,11 @@ class CheapestNftMarketApp(ctk.CTk):
                 image=T.icon("refresh", 13, T.MUTED_DARK),
             )
             self.btn_refresh.configure(state="disabled")
-            self.btn_stop.set_variant("danger")
+            self.btn_stop.set_variant("secondary")
             self.btn_stop.configure(
                 state="normal",
                 text="Стоп",
-                image=T.icon("stop", 10, "#FFFFFF"),
+                image=T.icon("stop", 10, T.INK),
             )
             self.progress.set(0.02)
             self.progress.pack(side="right", padx=(8, 0))
@@ -1229,7 +1467,7 @@ class CheapestNftMarketApp(ctk.CTk):
         self._auto_buy_count = 0
         self._set_scan_ui_running(True)
         self._set_status("Запуск сканирования…")
-        self.stats.set_value("collections", "…")
+        self.stats.set_value("collections", "…", unit="")
 
         client = self.client
         if client is None:
@@ -1266,10 +1504,10 @@ class CheapestNftMarketApp(ctk.CTk):
     def _apply_scan_progress(self, done: int, total: int, found: int) -> None:
         self._scan_progress = (done, total, found)
         if total > 0:
-            self.stats.set_value("collections", f"{done}/{total}")
+            self.stats.set_value("collections", str(done), unit=f"/ {total}")
             self.progress.set(max(0.0, min(1.0, done / total)))
         else:
-            self.stats.set_value("collections", "…")
+            self.stats.set_value("collections", "…", unit="")
             self.progress.set(0.02)
 
     async def _on_entries_async(self, entries: List[MarketEntry]) -> None:
@@ -2644,7 +2882,7 @@ class CheapestNftMarketApp(ctk.CTk):
             done, total, _found = self._scan_progress
             if total > 0:
                 self.progress.set(max(0.0, min(1.0, done / total)))
-                self.stats.set_value("collections", f"{done}/{total}")
+                self.stats.set_value("collections", str(done), unit=f"/ {total}")
         self._refresh_theme_button()
         refresh_window_chrome(self)
         if self._fullscreen:
@@ -2657,6 +2895,8 @@ class CheapestNftMarketApp(ctk.CTk):
         except Exception:
             pass
         self._rebuild_in_progress = False
+        self._market_density_attempts = 0
+        self.after(60, self._sync_market_density)
 
     # ── auto refresh ──────────────────────────────────────────────────────
     def _cancel_auto_refresh_timer(self) -> None:
@@ -2692,23 +2932,46 @@ class CheapestNftMarketApp(ctk.CTk):
     # ── demo ──────────────────────────────────────────────────────────────
     def _load_demo(self) -> None:
         demo_rows = [
-            ("Cake", 118, "Cake", 142, 1400, 11250),
-            ("Heart", 221, "Heart", 88, 900, 6400),
-            ("Bear", 54, "Bear", 51, 2200, 9800),
-            ("Star", 317, "Star", 305, 480, 3200),
-            ("Rose", 92, "Rose", 77, 1600, 7300),
-            ("Cube", 11, "Cube", 9, 2600, 12100),
+            ("Cube", 11, "Cube", 9, 2600, 12100, "Terra", "Hex", "Midnight"),
+            ("Bear", 54, "Bear", 51, 2200, 9800, "Classic", "Stars", "Forest"),
+            ("Rose", 92, "Rose", 77, 1600, 7300, "Bloom", "Petals", "Dawn"),
+            ("Heart", 221, "Heart", 88, 900, 6400, "Classic", "Love", "Night"),
+            ("Cake", 118, "Cake", 142, 1400, 11250, "Candy", "Sprinkles", "Party"),
+            ("Star", 317, "Star", 305, 480, 3200, "Gold", "Shine", "Space"),
+            (
+                "Delicious Cake",
+                1188,
+                "Delicious Cake",
+                428,
+                260,
+                2100,
+                "Chocolate",
+                "Berries",
+                "Picnic",
+            ),
+            (
+                "Durov's Cap",
+                1204,
+                "Durov's Cap",
+                512,
+                180,
+                1600,
+                "Classic",
+                "Solid",
+                "Studio",
+            ),
         ]
         entries: List[MarketEntry] = []
-        for title, num, collection, price, issued, total in demo_rows:
+        for row in demo_rows:
+            title, num, collection, price, issued, total, model, pattern, backdrop = row
             gift = SimpleNamespace(
                 title=title,
                 num=num,
                 slug=f"demo-{num}",
                 attributes=[
-                    SimpleNamespace(name="Model"),
-                    SimpleNamespace(name="Pattern"),
-                    SimpleNamespace(name="Backdrop"),
+                    SimpleNamespace(name=model),
+                    SimpleNamespace(name=pattern),
+                    SimpleNamespace(name=backdrop),
                 ],
                 availability_issued=issued,
                 availability_total=total,
@@ -2773,6 +3036,7 @@ class CheapestNftMarketApp(ctk.CTk):
             "_accounts_scroll_after",
             "_market_scroll_after",
             "_drain_after_id",
+            "_market_density_after",
         ):
             value = getattr(self, attr, None)
             if value is not None:

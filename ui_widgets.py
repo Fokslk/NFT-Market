@@ -5,6 +5,7 @@ import os
 import sys
 import time
 import tkinter as tk
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import customtkinter as ctk
@@ -459,6 +460,42 @@ def truncate(text: str, limit: int = 90) -> str:
     if len(text) <= limit:
         return text
     return text[: max(0, limit - 1)].rstrip() + "…"
+
+
+def _fit_label(
+    label, text: str, width: Optional[int] = None, reserve: int = 8
+) -> None:
+    """Trim one-line text with an ellipsis so it never clips mid-glyph."""
+    try:
+        if width is None:
+            width = int(label.winfo_width())
+        width = int(width) - reserve
+        font = label.cget("font")
+        measure = font.measure
+    except Exception:
+        return
+    if width <= 6:
+        return
+    text = " ".join(str(text).split())
+    if not text:
+        return
+    try:
+        if measure(text) <= width:
+            fitted = text
+        else:
+            low, high = 0, len(text)
+            while low < high:
+                middle = (low + high + 1) // 2
+                candidate = text[:middle].rstrip() + "…"
+                if measure(candidate) <= width:
+                    low = middle
+                else:
+                    high = middle - 1
+            fitted = text[:low].rstrip() + "…"
+        if label.cget("text") != fitted:
+            label.configure(text=fitted)
+    except Exception:
+        pass
 
 
 def _pointer_inside(widget) -> bool:
@@ -1102,10 +1139,12 @@ class AppButton(ctk.CTkButton):
 
     _VARIANTS = {
         "primary": ("ACCENT", "ACCENT_HOVER", "ACCENT_PRESSED", "ACCENT_TEXT", 0, "BORDER"),
-        "secondary": ("transparent", "CARD_HOVER", "CARD_SOFT", "TEXT_SOFT", 1, "BORDER"),
-        "outline": ("transparent", "ACCENT_SOFT", "ACCENT_SOFT", "ACCENT", 1, "BORDER"),
+        "secondary": ("transparent", "CARD_HOVER", "CARD_SOFT", "TEXT", 1, "BORDER"),
+        "outline": ("transparent", "BRASS_GHOST", "BRASS_GHOST", "INK", 1, "BRASS_SOFT"),
         "ghost": ("transparent", "CARD_HOVER", "CARD_SOFT", "MUTED", 0, "BORDER"),
-        "accent": ("transparent", "ACCENT_SOFT", "ACCENT_SOFT", "ACCENT", 0, "BORDER"),
+        "accent": ("transparent", "BRASS_GHOST", "BRASS_GHOST", "BRASS", 0, "BORDER"),
+        "auction": ("transparent", "BRASS_GHOST", "BRASS_GHOST", "INK", 1, "BRASS_SOFT"),
+        "auction-solid": ("BRASS", "BRASS_HOVER", "BRASS_HOVER", "BRASS_TEXT", 1, "BRASS"),
         "danger": ("DANGER_FILL", "DANGER_FILL_HOVER", "DANGER_FILL_HOVER", "#FFFFFF", 0, "BORDER"),
         "danger-ghost": ("transparent", "DANGER_SOFT", "DANGER_SOFT", "DANGER", 1, "BORDER"),
     }
@@ -1305,11 +1344,12 @@ class IconButton(ctk.CTkButton):
         tooltip: Optional[str] = None,
         color: Optional[str] = None,
         hover: Optional[str] = None,
+        bordered: bool = False,
         **kwargs,
     ):
         self._icon_name = icon_name
         self._icon_size = icon_size
-        self._icon_color = color or T.TEXT_SOFT
+        self._icon_color = color or T.MUTED
         super().__init__(
             master,
             text="",
@@ -1319,7 +1359,8 @@ class IconButton(ctk.CTkButton):
             corner_radius=T.RADIUS,
             fg_color="transparent",
             hover_color=hover or T.CARD_HOVER,
-            border_width=0,
+            border_width=1 if bordered else 0,
+            border_color=T.BORDER,
             command=command,
             **kwargs,
         )
@@ -1375,7 +1416,7 @@ class WindowButton(ctk.CTkButton):
     ):
         self._icon_name = icon_name
         self._close = close
-        self._color = T.TEXT_SOFT if close else T.MUTED
+        self._color = T.MUTED
         super().__init__(
             master,
             text="",
@@ -1384,7 +1425,7 @@ class WindowButton(ctk.CTkButton):
             height=height,
             corner_radius=0,
             fg_color="transparent",
-            hover_color="#C42B1C" if close else T.CARD_HOVER,
+            hover_color=T.ACCENT if close else T.CARD_HOVER,
             border_width=0,
             command=command,
         )
@@ -1395,7 +1436,7 @@ class WindowButton(ctk.CTkButton):
 
     def _on_enter(self, _event=None) -> None:
         try:
-            color = "#FFFFFF" if self._close else T.TEXT
+            color = T.ACCENT_TEXT if self._close else T.INK
             self.configure(image=T.icon(self._icon_name, 11, color))
         except Exception:
             pass
@@ -1411,14 +1452,14 @@ class WindowButton(ctk.CTkButton):
 
     def _on_press(self, _event=None) -> None:
         try:
-            self.configure(fg_color="#B2271A" if self._close else T.CARD_SOFT)
+            self.configure(fg_color=T.ACCENT_PRESSED if self._close else T.CARD_SOFT)
         except Exception:
             pass
 
     def _on_release(self, _event=None) -> None:
         try:
             self.configure(
-                fg_color="#C42B1C" if self._close else T.CARD_HOVER
+                fg_color=T.ACCENT if self._close else T.CARD_HOVER
             )
         except Exception:
             pass
@@ -1446,43 +1487,49 @@ class NavButton(ctk.CTkButton):
         super().__init__(
             master,
             text=text,
-            height=36,
+            height=38,
             corner_radius=T.RADIUS,
             anchor="w",
             font=T.font(11),
             fg_color="transparent",
-            hover_color=T.CARD_SOFT,
-            text_color=T.MUTED,
-            image=T.icon(icon_name, 16, T.MUTED),
+            hover_color=T.CARD_HOVER,
+            text_color=T.NAV_TEXT,
+            image=T.icon(icon_name, 16, T.NAV_ICON),
             compound="left",
             border_width=0,
             command=command,
         )
         self.grid_columnconfigure(0, weight=1)
+        self._shortcut = None
         if shortcut:
-            ctk.CTkLabel(
+            self._shortcut = ctk.CTkLabel(
                 self,
                 text=shortcut,
-                font=T.font(9),
-                text_color=T.MUTED_DARK,
+                font=T.font(8),
+                text_color=T.DIM,
                 height=16,
-            ).place(relx=1.0, x=-8, rely=0.5, anchor="e")
+            )
+            self._shortcut.place(relx=1.0, x=-8, rely=0.5, anchor="e")
         T.add_focus_ring(self)
 
     def set_active(self, active: bool) -> None:
         self._active = active
         try:
             self.configure(
-                fg_color=T.SIDEBAR_ACTIVE if active else "transparent",
-                hover_color=T.SIDEBAR_ACTIVE if active else T.CARD_SOFT,
-                text_color=T.TEXT if active else T.MUTED,
+                fg_color=T.NAV_ON if active else "transparent",
+                hover_color=T.NAV_ON if active else T.CARD_HOVER,
+                text_color=T.INK if active else T.NAV_TEXT,
                 font=T.font(11, "bold") if active else T.font(11),
                 image=T.icon(
                     self._icon_name,
                     16,
-                    T.ACCENT if active else T.MUTED,
+                    T.BRASS if active else T.NAV_ICON,
                 ),
             )
+            if self._shortcut is not None:
+                self._shortcut.configure(
+                    text_color=T.BRASS if active else T.DIM
+                )
         except Exception:
             pass
 
@@ -1492,40 +1539,48 @@ class NavButton(ctk.CTkButton):
 
 class TitleBar(ctk.CTkFrame):
     def __init__(self, master, title: str, on_close: Callable[[], None]):
-        super().__init__(master, fg_color=T.TITLEBAR, corner_radius=0, height=40)
+        super().__init__(master, fg_color=T.SHELL, corner_radius=0, height=38)
         self.pack_propagate(False)
         self._maximized = False
 
         left = ctk.CTkFrame(self, fg_color="transparent")
-        left.pack(side="left", fill="y", padx=(12, 0))
+        left.pack(side="left", fill="y", padx=(14, 0))
         self.mark = ctk.CTkLabel(
             left,
             text="",
-            image=T.app_mark(18),
-            width=20,
-            height=20,
+            image=T.app_mark(20),
+            width=22,
+            height=22,
         )
-        self.mark.pack(side="left", pady=10)
+        self.mark.pack(side="left", pady=8)
         self.brand = ctk.CTkLabel(
             left,
             text=title,
-            font=T.font(11, "bold"),
-            text_color=T.TEXT_SOFT,
+            font=T.font(12, "bold"),
+            text_color=T.INK,
             anchor="w",
             height=20,
         )
-        self.brand.pack(side="left", padx=(8, 6), pady=10)
-        self.version = ctk.CTkLabel(
+        self.brand.pack(side="left", padx=(9, 7), pady=9)
+        version_pill = ctk.CTkFrame(
             left,
-            text=f"v{T.APP_VERSION}",
-            font=T.font(8),
-            text_color=T.MUTED_DARK,
-            fg_color=T.SURFACE_ALT,
+            fg_color="transparent",
+            border_width=1,
+            border_color=T.RULE,
             corner_radius=3,
-            width=32,
+            width=34,
             height=16,
         )
-        self.version.pack(side="left", pady=12)
+        version_pill.pack(side="left", pady=11)
+        version_pill.pack_propagate(False)
+        self.version = ctk.CTkLabel(
+            version_pill,
+            text=f"v{T.APP_VERSION}",
+            font=T.mono_font(8),
+            text_color=T.DIM,
+            height=14,
+        )
+        self.version.pack(expand=True)
 
         controls = ctk.CTkFrame(self, fg_color="transparent")
         controls.pack(side="right", fill="y")
@@ -1622,33 +1677,51 @@ class SearchField(ctk.CTkFrame):
     def __init__(self, master, placeholder: str = "Поиск", width: int = 320):
         super().__init__(
             master,
-            fg_color=T.SURFACE,
-            corner_radius=T.RADIUS,
+            fg_color=T.PANEL,
+            corner_radius=8,
             border_width=1,
-            border_color=T.BORDER_SOFT,
-            height=34,
+            border_color=T.BORDER,
+            height=40,
             width=width,
         )
         self.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(
             self,
             text="",
-            image=T.icon("search", 14, T.MUTED_DARK),
-            width=16,
-            height=32,
-        ).grid(row=0, column=0, padx=(10, 6))
+            image=T.icon("search", 15, T.DIM),
+            width=17,
+            height=38,
+        ).grid(row=0, column=0, padx=(13, 8))
         self.entry = ctk.CTkEntry(
             self,
             placeholder_text=placeholder,
-            height=30,
+            height=34,
             corner_radius=0,
             border_width=0,
             fg_color="transparent",
             text_color=T.TEXT,
-            placeholder_text_color=T.MUTED_DARK,
-            font=T.font(10),
+            placeholder_text_color=T.DIM,
+            font=T.font(11),
         )
         self.entry.grid(row=0, column=1, sticky="ew", pady=2)
+        self.keycap = ctk.CTkFrame(
+            self,
+            fg_color="transparent",
+            border_width=1,
+            border_color=T.RULE,
+            corner_radius=3,
+            width=44,
+            height=18,
+        )
+        self.keycap.grid(row=0, column=2, padx=(4, 11))
+        self.keycap.grid_propagate(False)
+        ctk.CTkLabel(
+            self.keycap,
+            text="Ctrl K",
+            font=T.mono_font(8),
+            text_color=T.DIM,
+            height=14,
+        ).pack(expand=True)
         self._clear = ctk.CTkButton(
             self,
             text="",
@@ -1660,7 +1733,7 @@ class SearchField(ctk.CTkFrame):
             hover_color=T.CARD_HOVER,
             command=self.clear,
         )
-        self._clear.grid(row=0, column=2, padx=(2, 5))
+        self._clear.grid(row=0, column=3, padx=(2, 9))
         self._clear.grid_remove()
 
         self.entry.bind("<KeyRelease>", self._on_change, add="+")
@@ -1671,21 +1744,23 @@ class SearchField(ctk.CTkFrame):
     def _on_change(self, _event=None) -> None:
         try:
             if self.entry.get():
+                self.keycap.grid_remove()
                 self._clear.grid()
             else:
                 self._clear.grid_remove()
+                self.keycap.grid()
         except Exception:
             pass
 
     def _focus_in(self, _event=None) -> None:
         try:
-            self.configure(border_color=T.FOCUS)
+            self.configure(border_color=T.BRASS_SOFT)
         except Exception:
             pass
 
     def _focus_out(self, _event=None) -> None:
         try:
-            self.configure(border_color=T.BORDER_SOFT)
+            self.configure(border_color=T.BORDER)
         except Exception:
             pass
 
@@ -1762,13 +1837,13 @@ class LabeledEntry(ctk.CTkFrame):
 
     def _focus_in(self, _event=None) -> None:
         try:
-            self.entry.configure(border_color=T.FOCUS)
+            self.entry.configure(border_color=T.BRASS_SOFT)
         except Exception:
             pass
 
     def _focus_out(self, _event=None) -> None:
         try:
-            self.entry.configure(border_color=T.BORDER_SOFT)
+            self.entry.configure(border_color=T.BORDER)
         except Exception:
             pass
 
@@ -1859,9 +1934,9 @@ class SegmentedControl(ctk.CTkFrame):
             button.configure(
                 fg_color=T.CONTROL_ACTIVE if active else "transparent",
                 hover_color=T.CONTROL_ACTIVE if active else T.CARD_HOVER,
-                text_color=T.TEXT if active else T.MUTED,
+                text_color=T.INK if active else T.MUTED,
                 border_width=1 if active else 0,
-                border_color=T.BORDER if active else T.BORDER_SOFT,
+                border_color=T.BRASS_SOFT if active else T.BORDER_SOFT,
                 font=T.font(9, "bold") if active else T.font(9),
             )
         if notify and self._command is not None:
@@ -1874,51 +1949,183 @@ class SegmentedControl(ctk.CTkFrame):
 # ── content components ─────────────────────────────────────────────────────
 
 
+@dataclass(frozen=True)
+class MarketMetrics:
+    """One auction-sheet rhythm, shared by masthead, header and rows."""
+
+    density: int
+    row_height: int
+    lot_width: int
+    attr_width: int
+    price_width: int
+    action_width: int
+    gap: int
+    pad: int
+    masthead_height: int
+    pagehead_height: int
+    thead_height: int
+    foot_height: int
+    gift_title_size: int
+    attr_size: int
+    sub_size: int
+    price_size: int
+    buy_width: int
+    buy_height: int
+    more_size: int
+    thumb_size: int
+
+
+_REGULAR = MarketMetrics(
+    0, 64, 44, 300, 110, 148, 18, 24, 56, 56, 30, 30, 15, 10, 9, 19, 84, 30, 28, 40
+)
+_COMPACT = MarketMetrics(
+    1, 54, 40, 220, 84, 124, 10, 20, 46, 44, 26, 26, 14, 9, 8, 18, 58, 28, 24, 40
+)
+_NARROW = MarketMetrics(
+    2, 52, 34, 168, 76, 110, 8, 14, 44, 40, 24, 24, 13, 9, 8, 17, 52, 26, 22, 40
+)
+
+MARKET = _REGULAR
+MARKET_DENSITY = 0
+
+
+def market_density_for_width(width: int) -> int:
+    """Mirror the mockup's 1180/1060 breakpoints in logical pixels."""
+    if width < 700:
+        return 2
+    if width < 915:
+        return 1
+    return 0
+
+
+def set_market_density(density: int) -> None:
+    global MARKET, MARKET_DENSITY
+    density = max(0, min(2, int(density)))
+    MARKET = {0: _REGULAR, 1: _COMPACT, 2: _NARROW}[density]
+    MARKET_DENSITY = density
+
+
+def market_metrics() -> MarketMetrics:
+    return MARKET
+
+
+def _ui_scale(widget) -> float:
+    try:
+        return float(ctk.ScalingTracker.get_widget_scaling(widget)) or 1.0
+    except Exception:
+        return 1.0
+
+
+def _px(widget, value: int) -> int:
+    return max(1, int(round(float(value) * _ui_scale(widget))))
+
+
 class StatsStrip(ctk.CTkFrame):
-    """A flat summary line, not a row of metric cards."""
+    """The auction masthead: three live stats aligned to the lot grid."""
 
     def __init__(self, master, items: Sequence[Tuple[str, str]]):
-        super().__init__(master, fg_color="transparent", height=54)
+        m = MARKET
+        super().__init__(
+            master,
+            fg_color=T.PAGE_2,
+            corner_radius=0,
+            height=m.masthead_height,
+        )
         self.grid_propagate(False)
         self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
         self._values: Dict[str, ctk.CTkLabel] = {}
-        column = 0
-        for index, (key, label) in enumerate(items):
-            cell = ctk.CTkFrame(self, fg_color="transparent")
-            cell.grid(row=0, column=column, sticky="nsew", padx=(0, 16))
-            self.grid_columnconfigure(column, weight=1, uniform="metric")
+        self._units: Dict[str, ctk.CTkLabel] = {}
+        pad = _px(self, m.pad)
+        gap = _px(self, m.gap)
+        lot_width = _px(self, m.lot_width)
+        attr_width = _px(self, m.attr_width)
+        price_width = _px(self, m.price_width)
+        action_width = _px(self, m.action_width)
+
+        inner = ctk.CTkFrame(self, fg_color="transparent")
+        inner.grid(row=0, column=0, sticky="nsew", padx=pad)
+        inner.grid_rowconfigure(0, weight=1)
+        inner.grid_columnconfigure(0, minsize=lot_width)
+        inner.grid_columnconfigure(1, weight=1)
+        inner.grid_columnconfigure(2, minsize=attr_width)
+        inner.grid_columnconfigure(3, minsize=price_width)
+        inner.grid_columnconfigure(4, minsize=action_width)
+
+        positions = (
+            (0, 2, "w", (0, 0)),
+            (2, 1, "w", (gap, 0)),
+            (3, 2, "e", (gap, 0)),
+        )
+        for index, (key, label_text) in enumerate(items[:3]):
+            column, span, anchor, padx = positions[index]
+            cell = ctk.CTkFrame(inner, fg_color="transparent")
+            cell.grid(
+                row=0,
+                column=column,
+                columnspan=span,
+                sticky="nsew" if index < 2 else "e",
+                padx=padx,
+            )
+            if index > 0:
+                ctk.CTkFrame(cell, width=1, fg_color=T.RULE).pack(
+                    side="left", fill="y", pady=8
+                )
             content = ctk.CTkFrame(cell, fg_color="transparent")
-            content.pack(expand=True, fill="x")
+            content.pack(
+                side="left" if index < 2 else "right",
+                fill="both",
+                expand=True,
+                padx=(14, 0) if index > 0 else (0, 0),
+            )
             ctk.CTkLabel(
                 content,
-                text=label.upper(),
-                font=T.font(8, "bold"),
-                text_color=T.MUTED_DARK,
-                anchor="w",
+                text=label_text.upper(),
+                font=T.mono_font(8),
+                text_color=T.DIM,
+                anchor=anchor,
                 height=13,
-            ).pack(fill="x")
+            ).pack(fill="x", anchor=anchor)
+            value_row = ctk.CTkFrame(content, fg_color="transparent")
+            value_row.pack(fill="x", anchor=anchor)
+            if index == 2:
+                value_row.pack_configure(anchor="e")
             value = ctk.CTkLabel(
-                content,
+                value_row,
                 text="—",
-                font=T.font(15, "bold"),
-                text_color=T.TEXT,
-                anchor="w",
+                font=T.display_font(17, "normal"),
+                text_color=T.INK,
+                anchor=anchor,
                 height=26,
             )
-            value.pack(fill="x", pady=(1, 0))
+            unit = ctk.CTkLabel(
+                value_row,
+                text="",
+                font=T.font(9),
+                text_color=T.MUTED,
+                anchor="w",
+                height=16,
+            )
+            if index < 2:
+                value.pack(side="left")
+                unit.pack(side="left", padx=(3, 0), pady=(8, 0))
+            else:
+                unit.pack(side="right", pady=(8, 0))
+                value.pack(side="right", padx=(0, 4))
             self._values[key] = value
-            column += 1
-            if index < len(items) - 1:
-                ctk.CTkFrame(
-                    self,
-                    width=1,
-                    height=24,
-                    fg_color=T.BORDER,
-                    corner_radius=0,
-                ).grid(row=0, column=column)
-                column += 1
+            self._units[key] = unit
 
-    def set_value(self, key: str, value: str, color: Optional[str] = None) -> None:
+        ctk.CTkFrame(self, height=1, fg_color=T.RULE, corner_radius=0).place(
+            relx=0, rely=1.0, relwidth=1.0, anchor="sw"
+        )
+
+    def set_value(
+        self,
+        key: str,
+        value: str,
+        color: Optional[str] = None,
+        unit: Optional[str] = None,
+    ) -> None:
         label = self._values.get(key)
         if label is None:
             return
@@ -1926,6 +2133,9 @@ class StatsStrip(ctk.CTkFrame):
             label.configure(text=value)
             if color:
                 label.configure(text_color=color)
+            unit_label = self._units.get(key)
+            if unit_label is not None:
+                unit_label.configure(text=unit or "")
         except Exception:
             pass
 
@@ -2084,15 +2294,8 @@ class ToggleRow(ctk.CTkFrame):
             super().configure(**frame_kwargs)
 
 
-GIFT_ROW_HEIGHT = 64
-GIFT_THUMB_SIZE = 40
-GIFT_ATTR_WIDTH = 168
-GIFT_PRICE_WIDTH = 92
-GIFT_ACTION_WIDTH = 132
-
-
 class GiftRow(ctk.CTkFrame):
-    """A dense, list-like market row (not a dashboard card)."""
+    """One auction lot: number, gift, attributes, estimate and actions."""
 
     def __init__(
         self,
@@ -2102,161 +2305,343 @@ class GiftRow(ctk.CTkFrame):
         on_open: Callable[[MarketEntry], None],
         on_copy: Optional[Callable[[MarketEntry], None]] = None,
     ):
+        m = MARKET
         super().__init__(
             master,
-            fg_color=T.BG,
+            fg_color=T.PAGE,
             corner_radius=0,
-            height=GIFT_ROW_HEIGHT,
+            height=m.row_height,
         )
-        self.pack_propagate(False)
+        self.grid_propagate(False)
+        self.grid_rowconfigure(0, weight=1)
+        pad = _px(self, m.pad)
+        gap = _px(self, m.gap)
+        lot_width = _px(self, m.lot_width)
+        attr_width = _px(self, m.attr_width)
+        price_width = _px(self, m.price_width)
+        action_width = _px(self, m.action_width)
+        self.grid_columnconfigure(0, minsize=lot_width)
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_columnconfigure(2, minsize=attr_width)
+        self.grid_columnconfigure(3, minsize=price_width)
+        self.grid_columnconfigure(4, minsize=action_width)
+
         self.entry = entry
         self._on_buy = on_buy
         self._on_open = on_open
         self._on_copy = on_copy
         self._image = None
         self._hovered = False
+        self._best = False
+        self._fit_after = None
+        self._fit_attempts = 0
         self._menu = ContextMenu(self)
 
-        actions = ctk.CTkFrame(
-            self, fg_color="transparent", width=GIFT_ACTION_WIDTH
+        self.lot_label = ctk.CTkLabel(
+            self,
+            text="000",
+            font=T.mono_font(9),
+            text_color=T.DIM,
+            anchor="w",
+            width=m.lot_width,
+            height=18,
         )
-        actions.pack(side="right", fill="y", padx=(0, 8))
-        actions.pack_propagate(False)
-        action_inner = ctk.CTkFrame(actions, fg_color="transparent")
-        action_inner.pack(expand=True)
+        self.lot_label.grid(
+            row=0, column=0, sticky="w", padx=(pad, gap)
+        )
+
+        gift = ctk.CTkFrame(
+            self,
+            fg_color="transparent",
+            width=1,
+            height=m.row_height,
+        )
+        gift.grid(row=0, column=1, sticky="nsew", padx=(0, gap))
+        gift.grid_propagate(False)
+        gift.grid_rowconfigure(0, weight=1)
+        gift.grid_rowconfigure(1, weight=1)
+        gift.grid_columnconfigure(1, weight=1)
+
+        self.thumb_shell = ctk.CTkFrame(
+            gift,
+            width=m.thumb_size,
+            height=m.thumb_size,
+            fg_color=T.THUMB_BG,
+            border_width=1,
+            border_color=T.THUMB_BORDER,
+            corner_radius=5,
+        )
+        if m.density < 2:
+            self.thumb_shell.grid(row=0, column=0, rowspan=2, sticky="w")
+        self.thumb_shell.grid_propagate(False)
+        self.thumb = ctk.CTkLabel(
+            self.thumb_shell,
+            text="",
+            image=T.icon("gift", 17, T.THUMB_BORDER),
+            width=m.thumb_size - 4,
+            height=m.thumb_size - 4,
+            corner_radius=4,
+            fg_color=T.THUMB_BG,
+        )
+        self.thumb.pack(expand=True)
+
+        self.title_label = ctk.CTkLabel(
+            gift,
+            text=truncate(entry.title(), 64),
+            font=T.display_font(m.gift_title_size, "bold"),
+            text_color=T.INK,
+            anchor="w",
+            height=m.gift_title_size + 6,
+        )
+        self.title_label.grid(row=0, column=1, sticky="ew", padx=(11, 0))
+        self.collection_label = ctk.CTkLabel(
+            gift,
+            text=truncate(entry.collection_title, 36),
+            font=T.font(9),
+            text_color=T.MUTED,
+            anchor="w",
+            height=14,
+        )
+        self.collection_label.grid(
+            row=1, column=1, sticky="new", padx=(11, 0), pady=(1, 0)
+        )
+
+        attributes = ctk.CTkFrame(
+            self, fg_color="transparent", width=1, height=m.row_height
+        )
+        attributes.grid(row=0, column=2, sticky="nsew", padx=(0, gap))
+        attributes.grid_propagate(False)
+        attr_inner = ctk.CTkFrame(attributes, fg_color="transparent")
+        attr_inner.place(x=0, rely=0.5, anchor="w", relwidth=1.0)
+        self.attributes_label = ctk.CTkLabel(
+            attr_inner,
+            text="—",
+            font=T.font(m.attr_size),
+            text_color=T.TEXT_SOFT,
+            anchor="w",
+            height=17,
+        )
+        self.attributes_label.pack(fill="x")
+        self.signature_label = ctk.CTkLabel(
+            attr_inner,
+            text="",
+            font=T.font(m.sub_size),
+            text_color=T.DIM,
+            anchor="w",
+            height=15,
+        )
+        self.signature_label.pack(fill="x", pady=(1, 0))
+
+        estimate = ctk.CTkFrame(self, fg_color="transparent")
+        estimate.grid(row=0, column=3, sticky="e", padx=(0, gap))
+        estimate.grid_columnconfigure(0, minsize=_px(self, 20))
+        estimate.grid_columnconfigure(1, weight=1)
+
+        self.hammer_slot = ctk.CTkFrame(
+            estimate, fg_color="transparent", width=20, height=20
+        )
+        self.hammer_slot.grid(row=0, column=0, padx=(0, 4))
+        self.hammer_slot.grid_propagate(False)
+        self.hammer_badge = ctk.CTkFrame(
+            self.hammer_slot,
+            width=20,
+            height=20,
+            corner_radius=10,
+            fg_color=T.ACCENT,
+        )
+        self.hammer = ctk.CTkLabel(
+            self.hammer_badge,
+            text="",
+            image=T.icon("hammer", 11, T.ACCENT_TEXT),
+            width=20,
+            height=20,
+            fg_color="transparent",
+        )
+        self.hammer.pack(expand=True)
+        self.price_label = ctk.CTkLabel(
+            estimate,
+            text=format_stars(entry.price_stars),
+            font=T.display_font(m.price_size, "bold"),
+            text_color=T.PRICE,
+            anchor="e",
+            height=m.price_size + 6,
+        )
+        self.price_label.grid(row=0, column=1, sticky="e")
+        self.price_unit = ctk.CTkLabel(
+            estimate,
+            text="★",
+            font=T.font(9),
+            text_color=T.MUTED,
+            width=12,
+            height=14,
+        )
+        self.price_unit.grid(row=0, column=2, sticky="sw", padx=(1, 0))
+
+        actions = ctk.CTkFrame(self, fg_color="transparent")
+        actions.grid(row=0, column=4, sticky="e", padx=(0, pad))
         self.buy_button = AppButton(
-            action_inner,
+            actions,
             "Купить",
             lambda: self._on_buy(self.entry),
-            variant="outline",
-            icon_name="bolt",
-            icon_size=11,
-            width=86,
-            height=28,
+            variant="auction",
+            width=m.buy_width,
+            height=m.buy_height,
             font_size=9,
             bold=True,
         )
         self.buy_button.pack(side="left")
         self.more_button = IconButton(
-            action_inner,
+            actions,
             "more",
             self._show_menu,
-            size=26,
+            size=m.more_size,
             icon_size=15,
             tooltip="Действия с лотом",
+            bordered=False,
         )
-        self.more_button.pack(side="left", padx=(6, 0))
+        self.more_button.pack(side="left", padx=(3, 0))
 
-        price = ctk.CTkFrame(
-            self, fg_color="transparent", width=GIFT_PRICE_WIDTH
+        self.rule = ctk.CTkFrame(
+            self, height=1, fg_color=T.RULE_SOFT, corner_radius=0
         )
-        price.pack(side="right", fill="y")
-        price.pack_propagate(False)
-        price_inner = ctk.CTkFrame(price, fg_color="transparent")
-        price_inner.pack(expand=True, fill="x")
-        ctk.CTkLabel(
-            price_inner,
-            text=format_stars(entry.price_stars),
-            font=T.font(14, "bold"),
-            text_color=T.PRICE,
-            anchor="e",
-            height=25,
-        ).pack(fill="x")
-        ctk.CTkLabel(
-            price_inner,
-            text="Stars",
-            font=T.font(8),
-            text_color=T.MUTED_DARK,
-            anchor="e",
-            height=12,
-        ).pack(fill="x")
-
-        attributes = ctk.CTkFrame(
-            self, fg_color="transparent", width=GIFT_ATTR_WIDTH
-        )
-        attributes.pack(side="right", fill="y")
-        attributes.pack_propagate(False)
-        attr_inner = ctk.CTkFrame(attributes, fg_color="transparent")
-        attr_inner.pack(expand=True, fill="x")
-        attributes_text = entry.attributes_text()
-        self.attributes_label = ctk.CTkLabel(
-            attr_inner,
-            text=truncate(attributes_text, 42) if attributes_text else "—",
-            font=T.font(9),
-            text_color=T.TEXT_SOFT if attributes_text else T.MUTED_DARK,
-            anchor="w",
-            height=16,
-        )
-        self.attributes_label.pack(fill="x")
-        self.signature_label = ctk.CTkLabel(
-            attr_inner,
-            text=truncate(entry.signature_label(), 32),
-            font=T.font(9),
-            text_color=T.ACCENT if entry.has_signature() else T.MUTED_DARK,
-            anchor="w",
-            height=15,
-        )
-        self.signature_label.pack(fill="x")
-
-        self.thumb = ctk.CTkLabel(
-            self,
-            text="",
-            image=T.icon("gift", 19, T.MUTED_DARK),
-            width=GIFT_THUMB_SIZE,
-            height=GIFT_THUMB_SIZE,
-            corner_radius=6,
-            fg_color=T.SURFACE_ALT,
-        )
-        self.thumb.pack(side="left", padx=(14, 12))
-
-        self.info = ctk.CTkFrame(self, fg_color="transparent")
-        self.info.pack(side="left", fill="both", expand=True, padx=(0, 12))
-        info_inner = ctk.CTkFrame(self.info, fg_color="transparent")
-        info_inner.place(x=0, rely=0.5, anchor="w", relwidth=1.0)
-        self.title_label = ctk.CTkLabel(
-            info_inner,
-            text=truncate(entry.title(), 64),
-            font=T.font(11, "bold"),
-            text_color=T.TEXT,
-            anchor="w",
-            height=19,
-        )
-        self.title_label.pack(fill="x")
-        ctk.CTkLabel(
-            info_inner,
-            text=truncate(entry.collection_title, 32),
-            font=T.font(9),
-            text_color=T.MUTED,
-            anchor="w",
-            height=15,
-        ).pack(fill="x", pady=(1, 0))
-
-        ctk.CTkFrame(
-            self, height=1, fg_color=T.BORDER_SOFT, corner_radius=0
-        ).place(relx=0, rely=1.0, relwidth=1.0, anchor="sw")
+        self.rule.place(relx=0, rely=1.0, relwidth=1.0, anchor="sw")
 
         bind_tree(self, "<Enter>", self._enter)
         bind_tree(self, "<Leave>", self._leave)
         bind_tree(self, "<Button-3>", self._show_menu)
         for widget in (
             self,
-            self.info,
-            info_inner,
+            gift,
+            self.thumb_shell,
             self.thumb,
             self.title_label,
+            self.collection_label,
             self.attributes_label,
             self.signature_label,
+            self.price_label,
         ):
             widget.bind("<Double-Button-1>", self._double_click, add="+")
         self.title_label.bind("<Button-1>", lambda _e: self._on_open(self.entry))
         self.thumb.bind("<Button-1>", lambda _e: self._on_open(self.entry))
+        self.thumb_shell.bind("<Button-1>", lambda _e: self._on_open(self.entry))
+        for label in (
+            self.title_label,
+            self.collection_label,
+            self.attributes_label,
+            self.signature_label,
+        ):
+            label.bind("<Configure>", self._schedule_fit, add="+")
+        self.bind("<Configure>", self._schedule_fit, add="+")
+
+        self.update_entry(entry)
+
+    def update_entry(self, entry: MarketEntry) -> None:
+        self.entry = entry
+        m = MARKET
+        attributes_text = entry.attributes_text()
+        limit = max(18, int(m.attr_width / 6.2))
+        try:
+            self.title_label.configure(text=truncate(entry.title(), 64))
+            self.collection_label.configure(text=truncate(entry.collection_title, 36))
+            self.attributes_label.configure(
+                text=truncate(attributes_text, limit) if attributes_text else "—",
+                text_color=T.TEXT_SOFT if attributes_text else T.DIM,
+            )
+            self.signature_label.configure(
+                text=truncate(entry.signature_label(), limit),
+                text_color=T.BRASS if entry.has_signature() else T.DIM,
+            )
+            self.price_label.configure(text=format_stars(entry.price_stars))
+            self._schedule_fit()
+        except Exception:
+            pass
+
+    def _schedule_fit(self, _event=None) -> None:
+        if self._fit_after is not None:
+            return
+        try:
+            self._fit_after = self.after_idle(self._apply_fits)
+        except Exception:
+            self._fit_after = None
+
+    def _apply_fits(self) -> None:
+        self._fit_after = None
+        try:
+            if not self.winfo_exists():
+                return
+            gift_bbox = self.grid_bbox(1, 0)
+            attr_bbox = self.grid_bbox(2, 0)
+        except Exception:
+            return
+        if not gift_bbox or not attr_bbox:
+            self._retry_fit()
+            return
+        gift_width = int(gift_bbox[2])
+        attr_width = int(attr_bbox[2])
+        if gift_width <= 8 or attr_width <= 8:
+            self._retry_fit()
+            return
+        self._fit_attempts = 0
+        m = MARKET
+        text_width = gift_width - _px(self, 11)
+        if m.density < 2:
+            text_width -= _px(self, m.thumb_size) + _px(self, 11)
+        attributes = self.entry.attributes_text()
+        signature = self.entry.signature_label()
+        _fit_label(self.title_label, self.entry.title(), width=text_width)
+        _fit_label(self.collection_label, self.entry.collection_title, width=text_width)
+        _fit_label(self.attributes_label, attributes or "—", width=attr_width)
+        _fit_label(self.signature_label, signature, width=attr_width)
+
+    def _retry_fit(self) -> None:
+        if self._fit_attempts >= 20:
+            return
+        self._fit_attempts += 1
+        try:
+            self.after(60, self._apply_fits)
+        except Exception:
+            pass
+
+    def set_position(self, number: int, best: bool) -> None:
+        self._best = best
+        try:
+            self.lot_label.configure(
+                text=f"{int(number):03d}",
+                text_color=T.BRASS if best else T.DIM,
+            )
+            self.price_label.configure(text_color=T.BRASS if best else T.PRICE)
+            self.thumb_shell.configure(
+                border_color=T.BRASS_SOFT if best else T.THUMB_BORDER
+            )
+            if best:
+                self.hammer_badge.place(relx=0.5, rely=0.5, anchor="center")
+            else:
+                self.hammer_badge.place_forget()
+            self.buy_button.set_variant(
+                "auction-solid" if best else "auction"
+            )
+            self._apply_background()
+        except Exception:
+            pass
+
+    def _apply_background(self) -> None:
+        try:
+            self.configure(
+                fg_color=T.BEST_BG if self._best else T.PAGE,
+                border_width=1 if self._best else 0,
+                border_color=T.BRASS_SOFT,
+            )
+        except Exception:
+            pass
 
     def _enter(self, _event=None) -> None:
         if self._hovered:
             return
         self._hovered = True
         try:
-            self.configure(fg_color=T.CARD_SOFT)
+            self.configure(
+                fg_color=T.BEST_BG if self._best else T.HOVER_BG,
+            )
         except Exception:
             pass
 
@@ -2267,10 +2652,7 @@ class GiftRow(ctk.CTkFrame):
         if _pointer_inside(self):
             return
         self._hovered = False
-        try:
-            self.configure(fg_color=T.BG)
-        except Exception:
-            pass
+        self._apply_background()
 
     def _double_click(self, _event=None) -> None:
         self._on_open(self.entry)
@@ -2317,71 +2699,53 @@ class GiftRow(ctk.CTkFrame):
 
 
 class GiftListHeader(ctk.CTkFrame):
+    """Column labels for the auction lots, ruled like a printed catalogue."""
+
     def __init__(self, master):
-        super().__init__(master, fg_color="transparent", height=28)
-        self.pack_propagate(False)
-
-        actions = ctk.CTkFrame(
-            self, fg_color="transparent", width=GIFT_ACTION_WIDTH
+        m = MARKET
+        super().__init__(
+            master,
+            fg_color=T.THEAD,
+            corner_radius=0,
+            height=m.thead_height,
         )
-        actions.pack(side="right", fill="y", padx=(0, 8))
-        actions.pack_propagate(False)
-        ctk.CTkLabel(
-            actions,
-            text="ДЕЙСТВИЯ",
-            font=T.font(8, "bold"),
-            text_color=T.MUTED_DARK,
-            anchor="center",
-            height=13,
-        ).pack(expand=True)
+        self.grid_propagate(False)
+        self.grid_rowconfigure(0, weight=1)
+        pad = _px(self, m.pad)
+        gap = _px(self, m.gap)
+        self.grid_columnconfigure(0, minsize=_px(self, m.lot_width))
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_columnconfigure(2, minsize=_px(self, m.attr_width))
+        self.grid_columnconfigure(3, minsize=_px(self, m.price_width))
+        self.grid_columnconfigure(4, minsize=_px(self, m.action_width))
 
-        price = ctk.CTkFrame(
-            self, fg_color="transparent", width=GIFT_PRICE_WIDTH
+        columns = (
+            (0, "ЛОТ", "w", (pad, gap), m.lot_width),
+            (1, "ПОДАРОК", "w", (0, gap), 0),
+            (2, "АТРИБУТЫ", "w", (0, gap), 0),
+            (3, "ЭСТИМЕЙТ", "e", (0, gap), 0),
+            (4, "ДЕЙСТВИЯ", "e", (0, pad), 0),
         )
-        price.pack(side="right", fill="y")
-        price.pack_propagate(False)
-        ctk.CTkLabel(
-            price,
-            text="ЦЕНА",
-            font=T.font(8, "bold"),
-            text_color=T.MUTED_DARK,
-            anchor="e",
-            height=13,
-        ).pack(expand=True, fill="x")
+        for index, (column, text, anchor, padx, width) in enumerate(columns):
+            label = ctk.CTkLabel(
+                self,
+                text=text,
+                font=T.mono_font(8),
+                text_color=T.DIM,
+                anchor=anchor,
+                width=width,
+                height=13,
+            )
+            label.grid(
+                row=0,
+                column=column,
+                sticky=("w" if anchor == "w" else "e"),
+                padx=padx,
+            )
 
-        attributes = ctk.CTkFrame(
-            self, fg_color="transparent", width=GIFT_ATTR_WIDTH
+        ctk.CTkFrame(self, height=1, fg_color=T.RULE, corner_radius=0).place(
+            relx=0, rely=1.0, relwidth=1.0, anchor="sw"
         )
-        attributes.pack(side="right", fill="y")
-        attributes.pack_propagate(False)
-        ctk.CTkLabel(
-            attributes,
-            text="АТРИБУТЫ",
-            font=T.font(8, "bold"),
-            text_color=T.MUTED_DARK,
-            anchor="w",
-            height=13,
-        ).pack(expand=True, fill="x")
-
-        ctk.CTkFrame(
-            self,
-            width=GIFT_THUMB_SIZE,
-            height=1,
-            fg_color="transparent",
-        ).pack(side="left", padx=(14, 12))
-
-        ctk.CTkLabel(
-            self,
-            text="ПОДАРОК",
-            font=T.font(8, "bold"),
-            text_color=T.MUTED_DARK,
-            anchor="w",
-            height=13,
-        ).pack(side="left", fill="x", expand=True, padx=(0, 12))
-
-        ctk.CTkFrame(
-            self, height=1, fg_color=T.BORDER_SOFT, corner_radius=0
-        ).place(relx=0, rely=1.0, relwidth=1.0, anchor="sw")
 
 
 class AccountRow(ctk.CTkFrame):
@@ -2544,36 +2908,26 @@ class EmptyState(ctk.CTkFrame):
     ):
         super().__init__(master, fg_color="transparent")
         box = ctk.CTkFrame(self, fg_color="transparent")
-        box.pack(pady=40, expand=True)
-        badge = ctk.CTkFrame(
-            box,
-            width=44,
-            height=44,
-            corner_radius=8,
-            fg_color=T.SURFACE_ALT,
-            border_width=1,
-            border_color=T.BORDER_SOFT,
-        )
-        badge.pack()
-        badge.pack_propagate(False)
+        box.pack(pady=36, expand=True)
         ctk.CTkLabel(
-            badge,
+            box,
             text="",
-            image=T.icon(icon_name, 20, T.MUTED),
-        ).pack(expand=True)
+            image=T.icon(icon_name, 27, T.BRASS),
+            height=30,
+        ).pack(pady=(0, 2))
         ctk.CTkLabel(
             box,
             text=title,
-            font=T.font(14, "bold"),
-            text_color=T.TEXT,
-            height=24,
-        ).pack(pady=(12, 2))
+            font=T.display_font(18, "normal"),
+            text_color=T.INK,
+            height=26,
+        ).pack(pady=(8, 2))
         ctk.CTkLabel(
             box,
             text=text,
-            font=T.font(10),
+            font=T.font(11),
             text_color=T.MUTED,
-            wraplength=400,
+            wraplength=380,
             justify="center",
             height=17,
         ).pack(padx=24)
@@ -2582,7 +2936,7 @@ class EmptyState(ctk.CTkFrame):
                 box,
                 action_text,
                 action,
-                variant="primary",
+                variant="auction",
                 width=160,
                 height=32,
                 font_size=10,
@@ -2603,12 +2957,12 @@ class AccountSelector(ctk.CTkFrame):
     ):
         super().__init__(
             master,
-            fg_color=T.SURFACE_ALT,
-            corner_radius=T.RADIUS,
+            fg_color=T.PANEL,
+            corner_radius=8,
             border_width=1,
-            border_color=T.BORDER_SOFT,
-            height=32,
-            width=210,
+            border_color=T.BORDER,
+            height=38,
+            width=230,
         )
         self._command = command
         self._on_manage = on_manage
@@ -2621,31 +2975,31 @@ class AccountSelector(ctk.CTkFrame):
         self.avatar = ctk.CTkLabel(
             self,
             text="?",
-            width=20,
-            height=20,
-            corner_radius=10,
-            fg_color=T.CARD_HOVER,
-            text_color=T.TEXT_SOFT,
-            font=T.font(8, "bold"),
+            width=24,
+            height=24,
+            corner_radius=12,
+            fg_color=T.AVATAR_BG,
+            text_color=T.BRASS,
+            font=T.font(9, "bold"),
         )
-        self.avatar.pack(side="left", padx=(6, 6))
+        self.avatar.pack(side="left", padx=(8, 8))
         self.label = ctk.CTkLabel(
             self,
             text="Нет аккаунтов",
-            font=T.font(9),
+            font=T.font(10),
             text_color=T.MUTED,
             anchor="w",
-            height=18,
+            height=20,
         )
         self.label.pack(side="left", fill="x", expand=True)
         self.chevron = ctk.CTkLabel(
             self,
             text="",
-            image=T.icon("chevron-down", 12, T.MUTED),
+            image=T.icon("chevron-down", 12, T.DIM),
             width=14,
-            height=20,
+            height=22,
         )
-        self.chevron.pack(side="right", padx=(4, 7))
+        self.chevron.pack(side="right", padx=(4, 8))
 
         for widget in (self, self.avatar, self.label, self.chevron):
             widget.bind("<Button-1>", self._show_menu, add="+")
@@ -2665,7 +3019,7 @@ class AccountSelector(ctk.CTkFrame):
 
     def _leave(self, _event=None) -> None:
         try:
-            self.configure(fg_color=T.SURFACE_ALT)
+            self.configure(fg_color=T.PANEL)
         except Exception:
             pass
 
@@ -2753,8 +3107,8 @@ class Toast(ctk.CTkFrame):
             fg_color=T.TOAST_BG,
             corner_radius=T.RADIUS_LG,
             border_width=1,
-            border_color=T.TOAST_BORDER,
-            width=360,
+            border_color=T.BRASS_SOFT,
+            width=380,
             height=58,
         )
         self.pack_propagate(False)
@@ -2765,25 +3119,26 @@ class Toast(ctk.CTkFrame):
 
         self.icon = ctk.CTkLabel(
             self,
-            text="",
-            image=T.icon("info", 16, T.INFO),
-            width=22,
+            text="●",
+            font=T.font(9),
+            text_color=T.BRASS,
+            width=16,
         )
-        self.icon.pack(side="left", padx=(12, 8), pady=12)
+        self.icon.pack(side="left", padx=(14, 8), pady=12)
         self.message = ctk.CTkLabel(
             self,
             text="",
-            font=T.font(9),
-            text_color=T.TEXT_SOFT,
+            font=T.font(10),
+            text_color=T.TEXT,
             anchor="w",
             justify="left",
-            wraplength=266,
+            wraplength=290,
         )
         self.message.pack(side="left", fill="both", expand=True, pady=10)
         self.close_button = ctk.CTkButton(
             self,
             text="",
-            image=T.icon("close", 9, T.MUTED_DARK),
+            image=T.icon("close", 9, T.DIM),
             width=22,
             height=22,
             corner_radius=4,
@@ -2800,15 +3155,16 @@ class Toast(ctk.CTkFrame):
         if not self.winfo_exists():
             return
         styles = {
-            "info": ("info", T.INFO),
-            "success": ("check-circle", T.SUCCESS),
-            "error": ("alert", T.DANGER),
-            "warning": ("alert", T.WARNING),
+            "info": T.BRASS,
+            "success": T.BRASS,
+            "error": T.DANGER,
+            "warning": T.WARNING,
         }
-        icon_name, color = styles.get(kind, styles["info"])
+        color = styles.get(kind, styles["info"])
         try:
-            self.icon.configure(image=T.icon(icon_name, 16, color))
+            self.icon.configure(text_color=color)
             self.message.configure(text=message)
+            self.configure(border_color=T.DANGER if kind == "error" else T.BRASS_SOFT)
         except Exception:
             pass
         self._cancel_timers()
@@ -2897,7 +3253,7 @@ class ConfirmDialog(ctk.CTkToplevel):
         cancel_text: str = "Отмена",
         danger: bool = False,
     ):
-        super().__init__(parent, fg_color=T.BG)
+        super().__init__(parent, fg_color=T.PANEL)
         self.result = False
         self._title = title
         self.withdraw()
@@ -2906,23 +3262,26 @@ class ConfirmDialog(ctk.CTkToplevel):
         self.protocol("WM_DELETE_WINDOW", self._cancel)
         self.bind("<Escape>", lambda _e: self._cancel())
 
-        self.surface = ctk.CTkFrame(self, fg_color=T.BG, corner_radius=0)
+        self.surface = ctk.CTkFrame(self, fg_color=T.PANEL, corner_radius=0)
         self.surface.pack(fill="both", expand=True)
+        ctk.CTkFrame(
+            self.surface, height=2, fg_color=T.BRASS, corner_radius=0
+        ).pack(fill="x")
 
-        header = ctk.CTkFrame(self.surface, fg_color="transparent", height=46)
+        header = ctk.CTkFrame(self.surface, fg_color="transparent", height=48)
         header.pack(fill="x", padx=20, pady=(14, 0))
         header.pack_propagate(False)
         self.header_icon = ctk.CTkLabel(
             header,
             text="",
-            image=T.icon("alert", 17, T.DANGER if danger else T.ACCENT),
+            image=T.icon("hammer" if not danger else "alert", 17, T.BRASS if not danger else T.DANGER),
         )
         self.header_icon.pack(side="left", padx=(0, 9))
         title_label = ctk.CTkLabel(
             header,
             text=title,
-            font=T.font(12, "bold"),
-            text_color=T.TEXT,
+            font=T.display_font(18, "normal"),
+            text_color=T.INK,
             anchor="w",
         )
         title_label.pack(side="left", fill="x", expand=True)
@@ -2933,16 +3292,24 @@ class ConfirmDialog(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             self.surface,
+            text="ПОДТВЕРЖДЕНИЕ",
+            font=T.mono_font(8),
+            text_color=T.DIM,
+            anchor="w",
+        ).pack(fill="x", padx=20, pady=(0, 2))
+
+        ctk.CTkLabel(
+            self.surface,
             text=message,
-            font=T.font(10),
-            text_color=T.MUTED,
+            font=T.font(11),
+            text_color=T.TEXT_SOFT,
             justify="left",
             anchor="w",
             wraplength=390,
         ).pack(fill="x", padx=20, pady=(8, 0))
 
         ctk.CTkFrame(
-            self.surface, height=1, fg_color=T.BORDER_SOFT, corner_radius=0
+            self.surface, height=1, fg_color=T.RULE, corner_radius=0
         ).pack(fill="x", padx=20, pady=(16, 0))
 
         buttons = ctk.CTkFrame(self.surface, fg_color="transparent")
@@ -2953,7 +3320,7 @@ class ConfirmDialog(ctk.CTkToplevel):
             self._confirm,
             variant="danger" if danger else "primary",
             width=120,
-            height=32,
+            height=34,
             font_size=10,
             bold=True,
         )
@@ -2964,12 +3331,16 @@ class ConfirmDialog(ctk.CTkToplevel):
             self._cancel,
             variant="secondary",
             width=96,
-            height=32,
+            height=34,
             font_size=9,
         ).pack(side="right", padx=(0, 8))
 
         self.update_idletasks()
-        height = max(176, self.surface.winfo_reqheight() + 2)
+        try:
+            scale = float(ctk.ScalingTracker.get_window_scaling(self)) or 1.0
+        except Exception:
+            scale = 1.0
+        height = max(176, int(round((self.surface.winfo_reqheight() + 2) / scale)))
         _center_on_parent(self, parent, 440, height)
         self.after(20, self._activate)
 

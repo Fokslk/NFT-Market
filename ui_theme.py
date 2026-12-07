@@ -7,95 +7,141 @@ from typing import Dict, Tuple
 import customtkinter as ctk
 
 APP_NAME = "NFT Market"
-APP_VERSION = "3.1"
+APP_VERSION = "3.2"
 
 # ── design tokens ──────────────────────────────────────────────────────────
-# A restrained, graphite-based product palette. The content (gift art, Stars
-# prices) owns the colour; the chrome stays quiet. Dark and light themes use
-# the same role names so every component is written once.
+# "Вечерний аукцион": warm ink paper, cream type, oxblood and brass. The gift
+# art and Stars prices own the brightest colour; the chrome stays quiet. Dark
+# and light themes share the same role names so every component is written once.
 
 DARK: Dict[str, str] = {
-    "BG": "#0E1116",
-    "TITLEBAR": "#0B0E12",
-    "SIDEBAR": "#0B0E12",
-    "SURFACE": "#141920",
-    "SURFACE_ALT": "#191F28",
-    "CARD": "#141920",
-    "CARD_HOVER": "#1C2330",
-    "CARD_SOFT": "#11161D",
-    "BORDER": "#2A3340",
-    "BORDER_SOFT": "#202833",
-    "TEXT": "#E8EDF4",
-    "TEXT_SOFT": "#C0C9D6",
-    "MUTED": "#8A95A6",
-    "MUTED_DARK": "#7E8898",
-    "ACCENT": "#4C8DFF",
-    "ACCENT_HOVER": "#6BA3FF",
-    "ACCENT_PRESSED": "#3A78E8",
-    "ACCENT_TEXT": "#FFFFFF",
-    "ACCENT_SOFT": "#16263F",
-    "PRICE": "#E3B65C",
-    "PRICE_SOFT": "#2A2213",
-    "SUCCESS": "#4CC38A",
-    "SUCCESS_SOFT": "#12281E",
-    "WARNING": "#D9A441",
-    "WARNING_SOFT": "#2A2113",
-    "DANGER": "#F26B6B",
-    "DANGER_HOVER": "#FF8585",
-    "DANGER_FILL": "#B23A3A",
-    "DANGER_FILL_HOVER": "#C34747",
-    "DANGER_BG": "#2B1619",
-    "DANGER_SOFT": "#2B1619",
-    "INFO": "#4C8DFF",
-    "FOCUS": "#7AAEFF",
-    "SELECTION": "#1B2B45",
-    "SIDEBAR_ACTIVE": "#1A2230",
-    "CONTROL_ACTIVE": "#232C3A",
-    "TOAST_BG": "#191F28",
-    "TOAST_BORDER": "#303A48",
-    "SHADOW": "#090B0F",
+    "BG": "#13100d",
+    "TITLEBAR": "#0f0c0a",
+    "SIDEBAR": "#0f0c0a",
+    "SHELL": "#0f0c0a",
+    "SURFACE": "#1b1510",
+    "SURFACE_ALT": "#211a14",
+    "PANEL": "#1b1510",
+    "PAGE": "#1b1510",
+    "PAGE_2": "#1d1712",
+    "PAGE_LINE": "#3a2c20",
+    "CARD": "#1b1510",
+    "CARD_HOVER": "#211a14",
+    "CARD_SOFT": "#1b1510",
+    "BORDER": "#33281e",
+    "BORDER_SOFT": "#2a2119",
+    "RULE": "#33281e",
+    "RULE_SOFT": "#2a2119",
+    "THEAD": "#201812",
+    "BEST_BG": "#241c15",
+    "HOVER_BG": "#211a14",
+    "TEXT": "#eadcc4",
+    "INK": "#f2e7d4",
+    "TEXT_SOFT": "#cebda5",
+    "MUTED": "#b3a189",
+    "MUTED_DARK": "#95826b",
+    "DIM": "#95826b",
+    "ACCENT": "#9e3f36",
+    "ACCENT_HOVER": "#b04a3e",
+    "ACCENT_PRESSED": "#8a332c",
+    "ACCENT_TEXT": "#f5ead8",
+    "ACCENT_SOFT": "#2b1815",
+    "BRASS": "#c9a45c",
+    "BRASS_HOVER": "#d8b56f",
+    "BRASS_SOFT": "#6b5836",
+    "BRASS_GHOST": "#2e2717",
+    "BRASS_TEXT": "#1b140d",
+    "PRICE": "#e0b07a",
+    "PRICE_SOFT": "#2a2213",
+    "SUCCESS": "#8fa77f",
+    "SUCCESS_SOFT": "#222717",
+    "WARNING": "#c9a45c",
+    "WARNING_SOFT": "#2a2316",
+    "DANGER": "#d1705f",
+    "DANGER_HOVER": "#e08977",
+    "DANGER_FILL": "#9e3f36",
+    "DANGER_FILL_HOVER": "#b04a3e",
+    "DANGER_BG": "#2b1613",
+    "DANGER_SOFT": "#2b1613",
+    "INFO": "#c9a45c",
+    "FOCUS": "#c9a45c",
+    "SELECTION": "#2b2118",
+    "SIDEBAR_ACTIVE": "#2b2118",
+    "CONTROL_ACTIVE": "#2b2118",
+    "TOAST_BG": "#1b1510",
+    "TOAST_BORDER": "#6b5836",
+    "THUMB_BG": "#e7dac4",
+    "THUMB_BORDER": "#d4c4aa",
+    "AVATAR_BG": "#3a2b20",
+    "NAV_ON": "#2b2118",
+    "NAV_TEXT": "#c4b59f",
+    "NAV_ICON": "#9a8c76",
+    "SHADOW": "#090604",
 }
 
 LIGHT: Dict[str, str] = {
-    "BG": "#F4F6F9",
-    "TITLEBAR": "#EEF1F5",
-    "SIDEBAR": "#EEF1F5",
-    "SURFACE": "#FFFFFF",
-    "SURFACE_ALT": "#F7F9FB",
-    "CARD": "#FFFFFF",
-    "CARD_HOVER": "#EDF1F6",
-    "CARD_SOFT": "#F2F5F8",
-    "BORDER": "#D7DDE5",
-    "BORDER_SOFT": "#E4E9EF",
-    "TEXT": "#151A21",
-    "TEXT_SOFT": "#3C4654",
-    "MUTED": "#677386",
-    "MUTED_DARK": "#6B7585",
-    "ACCENT": "#2563EB",
-    "ACCENT_HOVER": "#1D4ED8",
-    "ACCENT_PRESSED": "#1E40AF",
-    "ACCENT_TEXT": "#FFFFFF",
-    "ACCENT_SOFT": "#E8F0FE",
-    "PRICE": "#8A5A00",
-    "PRICE_SOFT": "#FBF3E2",
-    "SUCCESS": "#197A43",
-    "SUCCESS_SOFT": "#E7F5EC",
-    "WARNING": "#8A5A00",
-    "WARNING_SOFT": "#FCF3E0",
-    "DANGER": "#C43D3D",
-    "DANGER_HOVER": "#A92F2F",
-    "DANGER_FILL": "#B83232",
-    "DANGER_FILL_HOVER": "#A32A2A",
-    "DANGER_BG": "#FCEBEB",
-    "DANGER_SOFT": "#FCEBEB",
-    "INFO": "#2563EB",
-    "FOCUS": "#2563EB",
-    "SELECTION": "#E8F0FE",
-    "SIDEBAR_ACTIVE": "#E3E8EF",
-    "CONTROL_ACTIVE": "#FFFFFF",
-    "TOAST_BG": "#FFFFFF",
-    "TOAST_BORDER": "#D7DDE5",
-    "SHADOW": "#C9CFD8",
+    "BG": "#e9dfcf",
+    "TITLEBAR": "#e2d5c2",
+    "SIDEBAR": "#e2d5c2",
+    "SHELL": "#e2d5c2",
+    "SURFACE": "#f2e8d8",
+    "SURFACE_ALT": "#ece0cd",
+    "PANEL": "#f2e8d8",
+    "PAGE": "#f7efe1",
+    "PAGE_2": "#f1e6d6",
+    "PAGE_LINE": "#d6c5ad",
+    "CARD": "#f7efe1",
+    "CARD_HOVER": "#f1e6d4",
+    "CARD_SOFT": "#f4ebdc",
+    "BORDER": "#d6c5ad",
+    "BORDER_SOFT": "#e0d2bd",
+    "RULE": "#ddcdb6",
+    "RULE_SOFT": "#e4d6c2",
+    "THEAD": "#f1e6d6",
+    "BEST_BG": "#f0e2cc",
+    "HOVER_BG": "#f1e6d4",
+    "TEXT": "#2a2119",
+    "INK": "#241d17",
+    "TEXT_SOFT": "#5b4c3b",
+    "MUTED": "#6f5c47",
+    "MUTED_DARK": "#7a644b",
+    "DIM": "#7a644b",
+    "ACCENT": "#8a332c",
+    "ACCENT_HOVER": "#722a24",
+    "ACCENT_PRESSED": "#65231e",
+    "ACCENT_TEXT": "#f7efe1",
+    "ACCENT_SOFT": "#ead9c9",
+    "BRASS": "#a97a2f",
+    "BRASS_HOVER": "#8d6426",
+    "BRASS_SOFT": "#c9ac7d",
+    "BRASS_GHOST": "#ede1cc",
+    "BRASS_TEXT": "#241d17",
+    "PRICE": "#8a332c",
+    "PRICE_SOFT": "#fbf3e2",
+    "SUCCESS": "#4f7248",
+    "SUCCESS_SOFT": "#e4ecd9",
+    "WARNING": "#8a5a00",
+    "WARNING_SOFT": "#fcf3e0",
+    "DANGER": "#a63c33",
+    "DANGER_HOVER": "#8a332c",
+    "DANGER_FILL": "#a63c33",
+    "DANGER_FILL_HOVER": "#8a332c",
+    "DANGER_BG": "#f7dfd9",
+    "DANGER_SOFT": "#f7dfd9",
+    "INFO": "#8a332c",
+    "FOCUS": "#a97a2f",
+    "SELECTION": "#e8d8c1",
+    "SIDEBAR_ACTIVE": "#e0d1bb",
+    "CONTROL_ACTIVE": "#fbf5ea",
+    "TOAST_BG": "#f7efe1",
+    "TOAST_BORDER": "#c9ac7d",
+    "THUMB_BG": "#fff8ea",
+    "THUMB_BORDER": "#d9c8ae",
+    "AVATAR_BG": "#e6d5bd",
+    "NAV_ON": "#e0d1bb",
+    "NAV_TEXT": "#655440",
+    "NAV_ICON": "#8a765f",
+    "SHADOW": "#c9b89f",
 }
 
 # Default (dark) bindings. apply_theme() replaces these module attributes, but
@@ -104,22 +150,39 @@ LIGHT: Dict[str, str] = {
 BG = DARK["BG"]
 TITLEBAR = DARK["TITLEBAR"]
 SIDEBAR = DARK["SIDEBAR"]
+SHELL = DARK["SHELL"]
 SURFACE = DARK["SURFACE"]
 SURFACE_ALT = DARK["SURFACE_ALT"]
+PANEL = DARK["PANEL"]
+PAGE = DARK["PAGE"]
+PAGE_2 = DARK["PAGE_2"]
+PAGE_LINE = DARK["PAGE_LINE"]
 CARD = DARK["CARD"]
 CARD_HOVER = DARK["CARD_HOVER"]
 CARD_SOFT = DARK["CARD_SOFT"]
 BORDER = DARK["BORDER"]
 BORDER_SOFT = DARK["BORDER_SOFT"]
+RULE = DARK["RULE"]
+RULE_SOFT = DARK["RULE_SOFT"]
+THEAD = DARK["THEAD"]
+BEST_BG = DARK["BEST_BG"]
+HOVER_BG = DARK["HOVER_BG"]
 TEXT = DARK["TEXT"]
+INK = DARK["INK"]
 TEXT_SOFT = DARK["TEXT_SOFT"]
 MUTED = DARK["MUTED"]
 MUTED_DARK = DARK["MUTED_DARK"]
+DIM = DARK["DIM"]
 ACCENT = DARK["ACCENT"]
 ACCENT_HOVER = DARK["ACCENT_HOVER"]
 ACCENT_PRESSED = DARK["ACCENT_PRESSED"]
 ACCENT_TEXT = DARK["ACCENT_TEXT"]
 ACCENT_SOFT = DARK["ACCENT_SOFT"]
+BRASS = DARK["BRASS"]
+BRASS_HOVER = DARK["BRASS_HOVER"]
+BRASS_SOFT = DARK["BRASS_SOFT"]
+BRASS_GHOST = DARK["BRASS_GHOST"]
+BRASS_TEXT = DARK["BRASS_TEXT"]
 PRICE = DARK["PRICE"]
 PRICE_SOFT = DARK["PRICE_SOFT"]
 SUCCESS = DARK["SUCCESS"]
@@ -139,12 +202,18 @@ SIDEBAR_ACTIVE = DARK["SIDEBAR_ACTIVE"]
 CONTROL_ACTIVE = DARK["CONTROL_ACTIVE"]
 TOAST_BG = DARK["TOAST_BG"]
 TOAST_BORDER = DARK["TOAST_BORDER"]
+THUMB_BG = DARK["THUMB_BG"]
+THUMB_BORDER = DARK["THUMB_BORDER"]
+AVATAR_BG = DARK["AVATAR_BG"]
+NAV_ON = DARK["NAV_ON"]
+NAV_TEXT = DARK["NAV_TEXT"]
+NAV_ICON = DARK["NAV_ICON"]
 SHADOW = DARK["SHADOW"]
 
-# Geometry. Four-pixel rhythm, small radii: Fluent-adjacent, not capsule UI.
-RADIUS = 6
+# Geometry. An auction sheet wants crisp 1px rules and modest radii.
+RADIUS = 7
 RADIUS_SM = 4
-RADIUS_LG = 8
+RADIUS_LG = 10
 PAD = 16
 SPACE_1 = 4
 SPACE_2 = 8
@@ -154,7 +223,7 @@ SPACE_5 = 20
 SPACE_6 = 24
 
 FONT_FAMILY = "Segoe UI"
-FONT_DISPLAY = "Segoe UI"
+FONT_DISPLAY = "Georgia"
 MONO_FAMILY = "Consolas"
 
 THEME_MODE = "system"
@@ -225,7 +294,9 @@ def configure_fonts(root) -> None:
         return None
 
     FONT_FAMILY = pick("Segoe UI Variable Text", "Segoe UI") or "Segoe UI"
-    FONT_DISPLAY = pick("Segoe UI Variable Display", "Segoe UI") or "Segoe UI"
+    FONT_DISPLAY = pick(
+        "Spectral", "Georgia", "Cambria", "Times New Roman", "Segoe UI"
+    ) or "Georgia"
     MONO_FAMILY = pick("Cascadia Mono", "Cascadia Code", "Consolas") or "Consolas"
     _FONT_CACHE.clear()
 
@@ -428,6 +499,10 @@ def _draw_icon(draw, name: str, size: int, color: str, stroke: float) -> None:
         line([(12, 7.5), (12, 12.5), (15.5, 14.5)])
     elif name == "star":
         line([(12, 3.5), (14.7, 9.2), (21, 10.1), (16.4, 14.6), (17.5, 21), (12, 18), (6.5, 21), (7.6, 14.6), (3, 10.1), (9.3, 9.2), (12, 3.5)])
+    elif name == "hammer":
+        line([(14, 4), (20, 10), (17, 13), (11, 7), (14, 4)])
+        line([(9, 9), (15, 15)])
+        line([(4, 20), (9, 15)])
     elif name == "tag":
         line([(4, 4), (12.5, 4), (20, 11.5), (11.5, 20), (4, 12.5), (4, 4)])
         draw.ellipse([pt(7.5, 7.5), pt(9.5, 9.5)], fill=color)
@@ -518,11 +593,11 @@ def app_icon_pixels(size: int = 64):
 
 
 def app_mark(size: int = 28, accent: str | None = None, ink: str | None = None):
-    """Small rounded-square app mark with a gift glyph."""
+    """Small brass auction seal: an open ring with a filled centre."""
     from PIL import Image, ImageDraw
 
-    accent = accent or ACCENT
-    ink = ink or ACCENT_TEXT
+    accent = accent or BRASS
+    ink = ink or BRASS_TEXT
     key = (int(size), accent, ink)
     cached = _MARK_CACHE.get(key)
     if cached is not None:
@@ -532,37 +607,18 @@ def app_mark(size: int = 28, accent: str | None = None, ink: str | None = None):
     pixels = int(size) * scale
     image = Image.new("RGBA", (pixels, pixels), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle(
-        (0, 0, pixels - 1, pixels - 1),
-        radius=int(pixels * 0.24),
+    ring = max(2, int(round(pixels * 0.075)))
+    inset = ring // 2 + max(1, int(pixels * 0.045))
+    draw.ellipse(
+        (inset, inset, pixels - inset - 1, pixels - inset - 1),
+        outline=accent,
+        width=ring,
+    )
+    centre = pixels * 0.5
+    radius = max(1.0, pixels * 0.115)
+    draw.ellipse(
+        (centre - radius, centre - radius, centre + radius, centre + radius),
         fill=accent,
-    )
-
-    def p(x, y):
-        return (x * pixels / 24.0, y * pixels / 24.0)
-
-    width = max(1, int(round(1.6 * scale)))
-    draw.rounded_rectangle(
-        (*p(5, 10.5), *p(19, 19.5)),
-        radius=1.5 * scale,
-        outline=ink,
-        width=width,
-    )
-    draw.line([p(5, 14), p(19, 14)], fill=ink, width=width)
-    draw.line([p(12, 10.5), p(12, 19.5)], fill=ink, width=width)
-    draw.arc(
-        (*p(3.5, 4.5), *p(11.5, 11.5)),
-        start=300,
-        end=120,
-        fill=ink,
-        width=width,
-    )
-    draw.arc(
-        (*p(12.5, 4.5), *p(20.5, 11.5)),
-        start=60,
-        end=240,
-        fill=ink,
-        width=width,
     )
 
     image = image.resize((int(size), int(size)), Image.Resampling.LANCZOS)
