@@ -631,6 +631,8 @@ class CheapestNftMarketApp(ctk.CTk):
         header = ctk.CTkFrame(self.content, fg_color="transparent")
         header.grid(row=0, column=0, sticky="ew", padx=24, pady=(18, 4))
         header.grid_columnconfigure(0, weight=1)
+        self.header = header
+        self._header_mode = None
 
         titles = ctk.CTkFrame(header, fg_color="transparent")
         titles.grid(row=0, column=0, sticky="w")
@@ -658,14 +660,15 @@ class CheapestNftMarketApp(ctk.CTk):
 
         account_box = ctk.CTkFrame(right, fg_color="transparent")
         account_box.pack(side="left")
-        ctk.CTkLabel(
+        self.account_label = ctk.CTkLabel(
             account_box,
             text="АККАУНТ",
             font=T.mono_font(8),
             text_color=T.DIM,
             anchor="w",
             height=13,
-        ).pack(fill="x", padx=2)
+        )
+        self.account_label.pack(fill="x", padx=2)
         self.account_var = ctk.StringVar(value="—")
         self.account_menu = AccountSelector(
             account_box,
@@ -684,6 +687,36 @@ class CheapestNftMarketApp(ctk.CTk):
             bordered=True,
         )
         self.btn_theme.pack(side="left", padx=(8, 0), pady=(17, 0))
+
+        header.bind("<Configure>", self._on_header_configure, add="+")
+        self.after_idle(self._on_header_configure)
+
+    def _on_header_configure(self, event=None) -> None:
+        width = int(getattr(event, "width", 0) or 0)
+        if width <= 1:
+            try:
+                width = self.header.winfo_width()
+            except Exception:
+                return
+            if width <= 1:
+                return
+        logical = width / self._ui_scale()
+        if logical < 600:
+            mode = "compact"
+        elif logical < 780:
+            mode = "medium"
+        else:
+            mode = "wide"
+        if mode == getattr(self, "_header_mode", None):
+            return
+        self._header_mode = mode
+        widths = {"wide": 230, "medium": 190, "compact": 44}
+        compact = mode == "compact"
+        try:
+            self.account_menu.configure(width=widths[mode])
+            self.account_menu.set_compact(compact)
+        except Exception:
+            pass
 
     def _build_statusbar(self) -> None:
         bar = ctk.CTkFrame(
@@ -774,7 +807,7 @@ class CheapestNftMarketApp(ctk.CTk):
             toolbar,
             "Поиск по названию, коллекции или slug",
         )
-        self.search_entry.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+        self.search_entry.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         self.search_entry.bind("<KeyRelease>", self._on_search_key)
 
         self.btn_refresh = IconButton(
@@ -800,7 +833,7 @@ class CheapestNftMarketApp(ctk.CTk):
             font_size=10,
             bold=True,
         )
-        self.btn_scan.grid(row=0, column=2, padx=(0, 7))
+        self.btn_scan.grid(row=0, column=2, padx=(0, 8))
 
         self.btn_stop = AppButton(
             toolbar,
@@ -808,10 +841,10 @@ class CheapestNftMarketApp(ctk.CTk):
             self._stop_scan,
             variant="secondary",
             icon_name="stop",
-            icon_size=10,
+            icon_size=11,
             width=86,
             height=38,
-            font_size=9,
+            font_size=10,
             state="disabled",
         )
         self.btn_stop.grid(row=0, column=3)
@@ -823,17 +856,16 @@ class CheapestNftMarketApp(ctk.CTk):
 
     def _build_market_sheet(self, view) -> None:
         m = market_metrics()
-        sheet = ctk.CTkFrame(
-            view,
-            fg_color=T.PAGE,
-            corner_radius=8,
-            border_width=1,
-            border_color=T.PAGE_LINE,
-        )
-        sheet.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
+        shell = ctk.CTkFrame(view, fg_color=T.PAGE_LINE, corner_radius=0)
+        shell.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
+        shell.grid_columnconfigure(0, weight=1)
+        shell.grid_rowconfigure(0, weight=1)
+        sheet = ctk.CTkFrame(shell, fg_color=T.PAGE, corner_radius=0)
+        sheet.grid(row=0, column=0, sticky="nsew", padx=1, pady=1)
         sheet.grid_columnconfigure(0, weight=1)
         sheet.grid_rowconfigure(3, weight=1)
         self.market_sheet = sheet
+        self.market_sheet_shell = shell
 
         self.stats = StatsStrip(
             sheet,
@@ -896,12 +928,17 @@ class CheapestNftMarketApp(ctk.CTk):
             sheet,
             fg_color=T.PAGE,
             corner_radius=0,
-            scrollbar_button_color=T.RULE,
+            scrollbar_button_color=T.BORDER,
             scrollbar_button_hover_color=T.MUTED_DARK,
         )
         self.market_list.grid(row=3, column=0, sticky="nsew")
         try:
-            self.market_list._scrollbar.configure(width=8)
+            bar = self.market_list._scrollbar
+            bar.configure(width=8, corner_radius=3)
+            bar._border_spacing = 1
+            bar.grid_remove()
+            bar.place_forget()
+            self.market_list._overlay_scrollbar = True
             self.market_list._parent_canvas.bind(
                 "<Configure>",
                 lambda _e: self._schedule_market_scrollbar(),
@@ -1011,7 +1048,7 @@ class CheapestNftMarketApp(ctk.CTk):
             self._cards.clear()
             self._market_empty = None
             try:
-                self.market_sheet.destroy()
+                self.market_sheet_shell.destroy()
             except Exception:
                 pass
             self._build_market_sheet(self._market_view)
@@ -1061,6 +1098,19 @@ class CheapestNftMarketApp(ctk.CTk):
         if scrollbar is None:
             return
         try:
+            if getattr(scrollable, "_overlay_scrollbar", False):
+                if visible:
+                    scrollbar.place(
+                        relx=1.0,
+                        rely=0.0,
+                        x=-2,
+                        y=0,
+                        relheight=1.0,
+                        anchor="ne",
+                    )
+                else:
+                    scrollbar.place_forget()
+                return
             if visible:
                 scrollbar.grid()
             else:
@@ -1076,11 +1126,10 @@ class CheapestNftMarketApp(ctk.CTk):
             pass
 
     def _schedule_market_scrollbar(self) -> None:
+        # Throttle instead of debounce: a rebuild produces a burst of
+        # Configure events, and cancelling on each one starves the sync.
         if self._market_scroll_after is not None:
-            try:
-                self.after_cancel(self._market_scroll_after)
-            except Exception:
-                pass
+            return
         self._market_scroll_after = self.after(60, self._sync_market_scrollbar)
 
     def _sync_market_scrollbar(self) -> None:
@@ -1258,7 +1307,7 @@ class CheapestNftMarketApp(ctk.CTk):
         if filtered:
             cheapest = min(entry.price_stars for entry in filtered)
             self.stats.set_value(
-                "price", format_stars(cheapest), T.BRASS, unit="★"
+                "price", format_stars(cheapest), T.BRASS, unit=""
             )
         else:
             self.stats.set_value("price", "—", T.MUTED, unit="")
@@ -1371,7 +1420,7 @@ class CheapestNftMarketApp(ctk.CTk):
             self.btn_stop.configure(
                 state="normal",
                 text="Стоп",
-                image=T.icon("stop", 10, T.INK),
+                image=T.icon("stop", 11, T.INK),
             )
             self.progress.set(0.02)
             self.progress.pack(side="right", padx=(8, 0))
@@ -1388,7 +1437,7 @@ class CheapestNftMarketApp(ctk.CTk):
             self.btn_stop.configure(
                 state="disabled",
                 text="Стоп",
-                image=T.icon("stop", 10, T.MUTED_DARK),
+                image=T.icon("stop", 11, T.MUTED_DARK),
             )
 
     def _cancel_progress_hide(self) -> None:
@@ -1858,10 +1907,7 @@ class CheapestNftMarketApp(ctk.CTk):
 
     def _schedule_accounts_scrollbar(self) -> None:
         if self._accounts_scroll_after is not None:
-            try:
-                self.after_cancel(self._accounts_scroll_after)
-            except Exception:
-                pass
+            return
         self._accounts_scroll_after = self.after(
             80, self._sync_accounts_scrollbar
         )

@@ -7,7 +7,7 @@ from typing import Dict, Tuple
 import customtkinter as ctk
 
 APP_NAME = "NFT Market"
-APP_VERSION = "3.2"
+APP_VERSION = "3.3"
 
 # ── design tokens ──────────────────────────────────────────────────────────
 # "Вечерний аукцион": warm ink paper, cream type, oxblood and brass. The gift

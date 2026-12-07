@@ -1681,21 +1681,24 @@ class SearchField(ctk.CTkFrame):
             corner_radius=8,
             border_width=1,
             border_color=T.BORDER,
-            height=40,
+            height=38,
             width=width,
         )
+        self._placeholder = placeholder
+        self._current_placeholder = placeholder
+        self._compact = False
         self.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(
             self,
             text="",
             image=T.icon("search", 15, T.DIM),
             width=17,
-            height=38,
+            height=36,
         ).grid(row=0, column=0, padx=(13, 8))
         self.entry = ctk.CTkEntry(
             self,
             placeholder_text=placeholder,
-            height=34,
+            height=32,
             corner_radius=0,
             border_width=0,
             fg_color="transparent",
@@ -1740,6 +1743,33 @@ class SearchField(ctk.CTkFrame):
         self.entry.bind("<FocusIn>", self._focus_in, add="+")
         self.entry.bind("<FocusOut>", self._focus_out, add="+")
         self.entry.bind("<Escape>", lambda _e: self.clear(), add="+")
+        self.bind("<Configure>", self._on_resize, add="+")
+
+    def _on_resize(self, event=None) -> None:
+        width = int(getattr(event, "width", 0) or 0)
+        if width <= 4:
+            return
+        scale = ctk.ScalingTracker.get_widget_scaling(self) or 1.0
+        logical = width / scale
+        compact = logical < 360
+        if compact:
+            placeholder = "Поиск"
+        elif logical < 440:
+            placeholder = "Поиск по названию или коллекции"
+        else:
+            placeholder = self._placeholder
+        try:
+            if placeholder != self._current_placeholder:
+                self._current_placeholder = placeholder
+                self.entry.configure(placeholder_text=placeholder)
+            if compact != self._compact:
+                self._compact = compact
+                if compact:
+                    self.keycap.grid_remove()
+                elif not self.entry.get():
+                    self.keycap.grid()
+        except Exception:
+            pass
 
     def _on_change(self, _event=None) -> None:
         try:
@@ -1748,7 +1778,8 @@ class SearchField(ctk.CTkFrame):
                 self._clear.grid()
             else:
                 self._clear.grid_remove()
-                self.keycap.grid()
+                if not self._compact:
+                    self.keycap.grid()
         except Exception:
             pass
 
@@ -1984,13 +2015,18 @@ _COMPACT = MarketMetrics(
 _NARROW = MarketMetrics(
     2, 52, 34, 168, 76, 110, 8, 14, 44, 40, 24, 24, 13, 9, 8, 17, 52, 26, 22, 40
 )
+_TINY = MarketMetrics(
+    3, 48, 28, 0, 66, 90, 6, 10, 42, 36, 22, 22, 13, 9, 8, 16, 48, 24, 20, 32
+)
 
 MARKET = _REGULAR
 MARKET_DENSITY = 0
 
 
 def market_density_for_width(width: int) -> int:
-    """Mirror the mockup's 1180/1060 breakpoints in logical pixels."""
+    """Mirror the mockup's breakpoints plus a min-window fallback."""
+    if width < 520:
+        return 3
     if width < 700:
         return 2
     if width < 915:
@@ -2000,8 +2036,8 @@ def market_density_for_width(width: int) -> int:
 
 def set_market_density(density: int) -> None:
     global MARKET, MARKET_DENSITY
-    density = max(0, min(2, int(density)))
-    MARKET = {0: _REGULAR, 1: _COMPACT, 2: _NARROW}[density]
+    density = max(0, min(3, int(density)))
+    MARKET = {0: _REGULAR, 1: _COMPACT, 2: _NARROW, 3: _TINY}[density]
     MARKET_DENSITY = density
 
 
@@ -2046,17 +2082,27 @@ class StatsStrip(ctk.CTkFrame):
         inner = ctk.CTkFrame(self, fg_color="transparent")
         inner.grid(row=0, column=0, sticky="nsew", padx=pad)
         inner.grid_rowconfigure(0, weight=1)
-        inner.grid_columnconfigure(0, minsize=lot_width)
-        inner.grid_columnconfigure(1, weight=1)
-        inner.grid_columnconfigure(2, minsize=attr_width)
-        inner.grid_columnconfigure(3, minsize=price_width)
-        inner.grid_columnconfigure(4, minsize=action_width)
-
-        positions = (
-            (0, 2, "w", (0, 0)),
-            (2, 1, "w", (gap, 0)),
-            (3, 2, "e", (gap, 0)),
-        )
+        if m.density >= 3:
+            for column in range(3):
+                inner.grid_columnconfigure(column, weight=1, minsize=0)
+            inner.grid_columnconfigure(3, minsize=0)
+            inner.grid_columnconfigure(4, minsize=0)
+            positions = (
+                (0, 1, "w", (0, 0)),
+                (1, 1, "w", (gap, 0)),
+                (2, 1, "e", (gap, 0)),
+            )
+        else:
+            inner.grid_columnconfigure(0, minsize=lot_width)
+            inner.grid_columnconfigure(1, weight=1)
+            inner.grid_columnconfigure(2, minsize=attr_width)
+            inner.grid_columnconfigure(3, minsize=price_width)
+            inner.grid_columnconfigure(4, minsize=action_width)
+            positions = (
+                (0, 2, "w", (0, 0)),
+                (2, 1, "w", (gap, 0)),
+                (3, 2, "e", (gap, 0)),
+            )
         for index, (key, label_text) in enumerate(items[:3]):
             column, span, anchor, padx = positions[index]
             cell = ctk.CTkFrame(inner, fg_color="transparent")
@@ -2409,7 +2455,8 @@ class GiftRow(ctk.CTkFrame):
         attributes = ctk.CTkFrame(
             self, fg_color="transparent", width=1, height=m.row_height
         )
-        attributes.grid(row=0, column=2, sticky="nsew", padx=(0, gap))
+        if m.density < 3:
+            attributes.grid(row=0, column=2, sticky="nsew", padx=(0, gap))
         attributes.grid_propagate(False)
         attr_inner = ctk.CTkFrame(attributes, fg_color="transparent")
         attr_inner.place(x=0, rely=0.5, anchor="w", relwidth=1.0)
@@ -2467,15 +2514,6 @@ class GiftRow(ctk.CTkFrame):
             height=m.price_size + 6,
         )
         self.price_label.grid(row=0, column=1, sticky="e")
-        self.price_unit = ctk.CTkLabel(
-            estimate,
-            text="★",
-            font=T.font(9),
-            text_color=T.MUTED,
-            width=12,
-            height=14,
-        )
-        self.price_unit.grid(row=0, column=2, sticky="sw", padx=(1, 0))
 
         actions = ctk.CTkFrame(self, fg_color="transparent")
         actions.grid(row=0, column=4, sticky="e", padx=(0, pad))
@@ -2566,30 +2604,33 @@ class GiftRow(ctk.CTkFrame):
 
     def _apply_fits(self) -> None:
         self._fit_after = None
+        m = MARKET
+        tiny = m.density >= 3
         try:
             if not self.winfo_exists():
                 return
             gift_bbox = self.grid_bbox(1, 0)
-            attr_bbox = self.grid_bbox(2, 0)
+            attr_bbox = None if tiny else self.grid_bbox(2, 0)
         except Exception:
             return
-        if not gift_bbox or not attr_bbox:
+        if not gift_bbox or (not tiny and not attr_bbox):
             self._retry_fit()
             return
         gift_width = int(gift_bbox[2])
-        attr_width = int(attr_bbox[2])
-        if gift_width <= 8 or attr_width <= 8:
+        if gift_width <= 8 or (not tiny and int(attr_bbox[2]) <= 8):
             self._retry_fit()
             return
         self._fit_attempts = 0
-        m = MARKET
         text_width = gift_width - _px(self, 11)
         if m.density < 2:
             text_width -= _px(self, m.thumb_size) + _px(self, 11)
-        attributes = self.entry.attributes_text()
-        signature = self.entry.signature_label()
         _fit_label(self.title_label, self.entry.title(), width=text_width)
         _fit_label(self.collection_label, self.entry.collection_title, width=text_width)
+        if tiny:
+            return
+        attr_width = int(attr_bbox[2])
+        attributes = self.entry.attributes_text()
+        signature = self.entry.signature_label()
         _fit_label(self.attributes_label, attributes or "—", width=attr_width)
         _fit_label(self.signature_label, signature, width=attr_width)
 
@@ -2719,12 +2760,17 @@ class GiftListHeader(ctk.CTkFrame):
         self.grid_columnconfigure(3, minsize=_px(self, m.price_width))
         self.grid_columnconfigure(4, minsize=_px(self, m.action_width))
 
-        columns = (
+        columns = [
             (0, "ЛОТ", "w", (pad, gap), m.lot_width),
             (1, "ПОДАРОК", "w", (0, gap), 0),
-            (2, "АТРИБУТЫ", "w", (0, gap), 0),
-            (3, "ЭСТИМЕЙТ", "e", (0, gap), 0),
-            (4, "ДЕЙСТВИЯ", "e", (0, pad), 0),
+        ]
+        if m.density < 3:
+            columns.append((2, "АТРИБУТЫ", "w", (0, gap), 0))
+        columns.extend(
+            (
+                (3, "ЭСТИМЕЙТ", "e", (0, gap), 0),
+                (4, "ДЕЙСТВИЯ", "e", (0, pad), 0),
+            )
         )
         for index, (column, text, anchor, padx, width) in enumerate(columns):
             label = ctk.CTkLabel(
@@ -2969,6 +3015,7 @@ class AccountSelector(ctk.CTkFrame):
         self._values: List[str] = []
         self._value = ""
         self._state = "normal"
+        self._compact = False
         self._menu = ContextMenu(self)
         self.pack_propagate(False)
 
@@ -3009,6 +3056,26 @@ class AccountSelector(ctk.CTkFrame):
         # Map the popup off-screen while the window settles, so the first
         # click does not pay the initial Toplevel mapping cost.
         self.after(900, self._menu.prewarm)
+
+    def set_compact(self, compact: bool) -> None:
+        if compact == self._compact:
+            return
+        self._compact = compact
+        try:
+            if compact:
+                self.label.pack_forget()
+                self.chevron.pack_forget()
+                self.avatar.pack_forget()
+                self.avatar.pack(side="left", expand=True)
+            else:
+                self.avatar.pack_forget()
+                self.label.pack_forget()
+                self.chevron.pack_forget()
+                self.avatar.pack(side="left", padx=(8, 8))
+                self.label.pack(side="left", fill="x", expand=True)
+                self.chevron.pack(side="right", padx=(4, 8))
+        except Exception:
+            pass
 
     def _enter(self, _event=None) -> None:
         if self._state == "normal":

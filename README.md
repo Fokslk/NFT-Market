@@ -1,6 +1,6 @@
 # NFT Market — PC
 
-**Версия 3.2.** Отдельное Windows-приложение для сканирования маркета коллекционных подарков Telegram и покупки самых дешёвых лотов за **Stars**. Работает с обычным Telegram, а также с сессиями Telegram Desktop, AyuGram и Augram.
+**Версия 3.3.** Отдельное Windows-приложение для сканирования маркета коллекционных подарков Telegram и покупки самых дешёвых лотов за **Stars**. Работает с обычным Telegram, а также с сессиями Telegram Desktop, AyuGram и Augram.
 
 ![Интерфейс NFT Market](docs/screenshot.png)
 
